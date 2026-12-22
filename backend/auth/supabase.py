@@ -40,6 +40,8 @@ class SupabaseProvider:
         except jwt.PyJWTError as error:
             raise Unauthorized("Die Anmeldung ist ungültig oder abgelaufen.") from error
 
+        if claims.get("is_anonymous"):
+            raise Unauthorized("Bitte melde dich mit einem Konto an.")
         metadata = claims.get("user_metadata") or {}
         email = claims.get("email") or None
         name = metadata.get("full_name") or metadata.get("name") or email

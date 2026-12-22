@@ -12,10 +12,10 @@ import { AuthProvider } from './auth/AuthContext';
 import { Layout } from './components/Layout';
 import { Toasts } from './components/Status';
 import { queryClient } from './lib/queries';
+import { LoginPage, RegisterPage } from './pages/AccountPages';
 import { AdminPage } from './pages/AdminPage';
 import { AlbumPage, ArtistPage } from './pages/CatalogPages';
 import { InvitePage } from './pages/InvitePage';
-import { LoginPage } from './pages/LoginPage';
 import { PlaylistPage, PlaylistsPage } from './pages/PlaylistPages';
 import { QueuePage } from './pages/QueuePage';
 import { SearchPage } from './pages/SearchPage';
@@ -43,6 +43,7 @@ createRoot(document.getElementById('root')!).render(
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/registrieren" element={<RegisterPage />} />
             <Route path="/einladung" element={<InvitePage />} />
             <Route element={<Layout />}>
               <Route path="/suche" element={<SearchPage />} />

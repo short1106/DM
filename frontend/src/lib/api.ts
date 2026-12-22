@@ -1,4 +1,5 @@
-export const TOKEN_KEY = 'dulidan.auth.token';
+import { currentToken, freshToken, renewToken } from '../auth/session';
+
 export const UNAUTHORIZED_EVENT = 'dulidan:unauthorized';
 export const INVITE_REQUIRED_EVENT = 'dulidan:invite-required';
 
@@ -12,19 +13,13 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function send(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal) {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
-  let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    return await fetch(`/api${path}`, {
       method,
       headers,
       signal,
@@ -33,6 +28,16 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new ApiError('Der Server ist nicht erreichbar. Prüfe deine Verbindung.', 0);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const token = await freshToken();
+  let response = await send(method, path, token, body, signal);
+  if (response.status === 401 && token) {
+    // The clock of this device may be wrong, so the server has the last word.
+    const renewed = await renewToken();
+    if (renewed) response = await send(method, path, renewed, body, signal);
   }
 
   if (response.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
@@ -61,7 +66,7 @@ export const api = {
 export function streamUrl(trackId: number, position: number, version: string | null): string {
   const params = new URLSearchParams({ pos: String(position) });
   if (version) params.set('v', version);
-  const token = getToken();
+  const token = currentToken();
   if (token) params.set('access_token', token);
   return `/api/stream/${trackId}?${params}`;
 }

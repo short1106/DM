@@ -146,7 +146,7 @@ def test_spotify_account_link(client):
     assert client.get("/api/me").json()["spotify_connected"] is False
 
 
-def test_every_route_but_health_and_callback_requires_a_user(client):
+def test_only_a_few_routes_work_without_a_user(client):
     from backend.auth import current_user
     from backend.main import app
 
@@ -167,7 +167,8 @@ def test_every_route_but_health_and_callback_requires_a_user(client):
     collect(app.router.routes)
     assert len(routes) > 25
     open_routes = {path for (path, _), guarded in routes.items() if not guarded}
-    assert open_routes == {"/api/health", "/api/auth/spotify/callback"}
+    # The login page has to know where to sign in before anybody is signed in.
+    assert open_routes == {"/api/health", "/api/auth/config", "/api/auth/spotify/callback"}
 
 
 def test_schema_has_user_id_everywhere_it_belongs(client):

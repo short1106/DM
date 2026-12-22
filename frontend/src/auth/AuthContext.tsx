@@ -1,57 +1,98 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, ApiError, INVITE_REQUIRED_EVENT, TOKEN_KEY, UNAUTHORIZED_EVENT } from '../lib/api';
+import { api, ApiError, errorMessage, INVITE_REQUIRED_EVENT, UNAUTHORIZED_EVENT } from '../lib/api';
 import { keys, queryClient, useMe } from '../lib/queries';
-import type { Me } from '../lib/types';
+import type { AuthConfig, Me } from '../lib/types';
 import { usePlayer } from '../player/store';
+import * as session from './session';
 
+/** Without accounts, signing out only closes the app on this device. */
 const SIGNED_OUT_KEY = 'dulidan.auth.signedOut';
 
 interface AuthValue {
   user: Me | undefined;
   signedOut: boolean;
+  /** Whether the server works with accounts, null until it has answered for the first time. */
+  accounts: boolean | null;
+  /** Why the server could not say how to sign in. */
+  configError: string | null;
+  loadConfig: () => void;
   /** Signed in with an identity that has no account here yet. */
   needsInvite: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Returns false when the address has to be confirmed by mail first. */
+  signUp: (email: string, password: string, name: string) => Promise<boolean>;
+  /** Opens the app on a server without accounts. */
+  enter: () => Promise<void>;
   signOut: () => void;
   register: (code: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
 
+const isSignedOut = (config: AuthConfig | null) =>
+  config?.provider === 'local' ? localStorage.getItem(SIGNED_OUT_KEY) === '1' : !session.hasSession();
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [signedOut, setSignedOut] = useState(() => localStorage.getItem(SIGNED_OUT_KEY) === '1');
+  const [config, setConfig] = useState(session.storedConfig);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [signedOut, setSignedOut] = useState(() => isSignedOut(config));
   const [needsInvite, setNeedsInvite] = useState(false);
   const { data: user } = useMe(!signedOut);
 
+  const loadConfig = useCallback(() => {
+    setConfigError(null);
+    api
+      .get<AuthConfig>('/auth/config')
+      .then((next) => {
+        // A session of another project is worthless here.
+        if (session.storedConfig()?.url !== next.url) session.endSession();
+        session.storeConfig(next);
+        setConfig(next);
+        setSignedOut(isSignedOut(next));
+      })
+      .catch((error) => setConfigError(errorMessage(error)));
+  }, []);
+  useEffect(loadConfig, [loadConfig]);
+
   const signOut = useCallback(() => {
     usePlayer.getState().reset();
-    localStorage.removeItem(TOKEN_KEY);
+    session.endSession();
     localStorage.setItem(SIGNED_OUT_KEY, '1');
     setSignedOut(true);
     setNeedsInvite(false);
     queryClient.clear();
   }, []);
 
-  const signIn = useCallback(async (_email: string, _password: string) => {
-    // TODO: exchange the credentials for a session with supabase.auth.signInWithPassword() and
-    // store session.access_token under TOKEN_KEY. The local provider accepts everyone as is.
+  const enter = useCallback(async () => {
     try {
-      const me = await api.get<Me>('/me');
-      localStorage.removeItem(SIGNED_OUT_KEY);
-      queryClient.setQueryData(keys.me, me);
-      setSignedOut(false);
+      queryClient.setQueryData(keys.me, await api.get<Me>('/me'));
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        throw new Error('Der Server verlangt ein Konto, aber es ist noch kein Anmeldedienst angebunden.');
+      // The layout leads on to the page for the code.
+      if (!(error instanceof ApiError && error.code === 'invite_required')) {
+        session.endSession();
+        throw error;
       }
-      if (error instanceof ApiError && error.code === 'invite_required') {
-        localStorage.removeItem(SIGNED_OUT_KEY);
-        setSignedOut(false);
-        return;
-      }
-      throw error;
     }
+    localStorage.removeItem(SIGNED_OUT_KEY);
+    setSignedOut(false);
   }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      await session.signInWithPassword(email, password);
+      await enter();
+    },
+    [enter],
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string, name: string) => {
+      const ready = await session.signUp(email, password, name);
+      if (ready) await enter();
+      return ready;
+    },
+    [enter],
+  );
 
   const register = useCallback(async (code: string) => {
     const me = await api.post<Me>('/auth/register', { code });
@@ -71,9 +112,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [signOut]);
 
+  const accounts = config && config.provider !== 'local';
   const value = useMemo(
-    () => ({ user, signedOut, needsInvite, signIn, signOut, register }),
-    [user, signedOut, needsInvite, signIn, signOut, register],
+    () => ({
+      user,
+      signedOut,
+      accounts,
+      configError,
+      loadConfig,
+      needsInvite,
+      signIn,
+      signUp,
+      enter,
+      signOut,
+      register,
+    }),
+    [user, signedOut, accounts, configError, loadConfig, needsInvite, signIn, signUp, enter, signOut, register],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

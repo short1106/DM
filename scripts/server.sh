@@ -18,7 +18,7 @@ main() {
     [ -d "$folder/.git" ] || git clone "$repository" "$folder"
     cd "$folder"
     if [ ! -f .env ]; then
-        # There is no login, so the app is only reachable through Tailscale.
+        # Anyone who can open the app can create an account, so it is only reachable through Tailscale.
         echo "HOST=127.0.0.1" > .env
     fi
     $sudo docker compose up -d --build --wait
