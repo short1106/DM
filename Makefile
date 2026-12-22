@@ -11,7 +11,7 @@ POT_IMAGE := brainicism/bgutil-ytdlp-pot-provider:2.0.2
 export DEV_PORT ?= 5280
 export API_PORT ?= 8280
 
-.PHONY: start dev service setup update pot test
+.PHONY: start dev service setup browser cookies-login update pot test
 
 start: setup $(WEB)
 	@$(MAKE) --no-print-directory pot & \
@@ -53,6 +53,18 @@ service: setup $(WEB)
 	sudo systemctl daemon-reload
 	sudo systemctl enable dulidan-music
 	sudo systemctl restart dulidan-music
+
+# Optional: the browser that keeps the YouTube sign-in alive.
+browser: $(VENV)/.browser
+
+$(VENV)/.browser: $(VENV)/.installed backend/requirements-browser.txt
+	$(VENV)/bin/pip install --quiet --disable-pip-version-check -r backend/requirements-browser.txt
+	$(VENV)/bin/playwright install firefox
+	@touch $@
+
+# Sign in to YouTube once. Without a screen, this prints an address to open.
+cookies-login: browser
+	$(VENV)/bin/python -m backend.cookies.login
 
 # The token service needs Docker. YouTube often answers without it, so it is not required.
 pot:

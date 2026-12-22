@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        YTDLP_VERSION: ${YTDLP_VERSION:-}
     restart: unless-stopped
     init: true
     environment:
@@ -13,6 +15,10 @@ services:
       METADATA_FALLBACK: ${METADATA_FALLBACK-itunes}
       AUDIO_CHAIN: ${AUDIO_CHAIN:-youtube,soundcloud,deezer_preview}
       YOUTUBE_POT_URL: http://pot:4416
+      COOKIES_HEARTBEAT_HOURS: ${COOKIES_HEARTBEAT_HOURS:-6}
+      # Inside the container. The port below is only open on this machine.
+      NOVNC_HOST: 0.0.0.0
+      NOVNC_PORT: ${NOVNC_PORT:-6080}
       MAX_CONCURRENT_DOWNLOADS: ${MAX_CONCURRENT_DOWNLOADS:-3}
       CACHE_MAX_GB: ${CACHE_MAX_GB:-20}
       INVITES_REQUIRED: ${INVITES_REQUIRED:-true}
@@ -23,6 +29,11 @@ services:
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
+    # The window for signing in to YouTube, only there while it is needed.
+    ports:
+      - "127.0.0.1:${NOVNC_PORT:-6080}:${NOVNC_PORT:-6080}"
+    # Firefox needs more than the usual 64 MB.
+    shm_size: 256m
     volumes:
       - dulidan_data:/data
       - dulidan_cache:/cache

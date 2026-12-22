@@ -209,6 +209,34 @@ class UserOut(Row):
     created_at: datetime
 
 
+class HeartbeatOut(Row):
+    """Automatic renewal of the YouTube sign-in."""
+
+    # `no_browser` without Playwright, `no_profile` before the first sign-in.
+    mode: Literal["off", "no_browser", "no_profile", "on"]
+    result: Literal["ok", "signed_out", "failed"] | None
+    reason: str | None
+    last_run: datetime | None
+    next_run: datetime | None
+
+
+class CookieLoginOut(Row):
+    state: Literal["open", "done", "cancelled", "failed"]
+    reason: str | None
+    # Address of the window on the server itself, null if it has a screen.
+    url: str | None
+
+
+class CookieCheckOut(BaseModel):
+    ok: bool
+    reason: str | None
+    problem: Literal["cookies_missing", "cookies_expired"] | None
+    # yt-dlp's own words
+    error: str | None
+    bytes_loaded: int
+    heartbeat: HeartbeatOut | None
+
+
 class StatsOut(BaseModel):
     users: int
     cache_bytes: int
@@ -219,6 +247,8 @@ class StatsOut(BaseModel):
     downloads_active: int
     download_slots: int
     sources: list[SourceOut]
+    # null when the cookies come from another browser
+    heartbeat: HeartbeatOut | None
 
 
 class DiagnosisStage(Row):

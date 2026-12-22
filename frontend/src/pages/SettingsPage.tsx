@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { CookieCheckButton, CookieLoginDialog } from '../components/CookieLogin';
 import { Failure } from '../components/Status';
 import { api } from '../lib/api';
 import { keys, queryClient, useSettings } from '../lib/queries';
@@ -50,6 +51,7 @@ function SpotifyAccount() {
 function CookieHelp() {
   const [params] = useSearchParams();
   const wanted = params.get('hilfe') === 'cookies';
+  const [login, setLogin] = useState(false);
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (wanted) ref.current?.scrollIntoView({ block: 'start' });
@@ -59,16 +61,20 @@ function CookieHelp() {
       <summary className="cursor-pointer font-medium">YouTube-Cookies einrichten oder erneuern</summary>
       <div className="mt-3 space-y-4 text-sm text-mist">
         <div>
-          <h3 className="font-semibold text-chalk">Mit Browser-Profil</h3>
-          <ol className="mt-1 list-decimal space-y-1 pl-5">
-            <li>Öffne in Firefox „about:profiles“ und lege ein eigenes Profil an, zum Beispiel „dulidan“.</li>
-            <li>Starte dieses Profil, melde dich mit einem Zweitkonto bei YouTube an und schließe das Fenster.</li>
-            <li>Trage „firefox:“ und den Pfad aus „Wurzelordner“ unten ein und speichere.</li>
-          </ol>
-          <p className="mt-1">Zum Erneuern reicht Schritt 2.</p>
+          <h3 className="font-semibold text-chalk">Automatisch (empfohlen)</h3>
+          <p className="mt-1">
+            Du meldest dich einmal an. Danach besucht der Server regelmäßig YouTube, damit die Anmeldung gültig bleibt.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn" onClick={() => setLogin(true)}>
+              Bei YouTube anmelden
+            </button>
+            <CookieCheckButton />
+          </div>
+          {login && <CookieLoginDialog onClose={() => setLogin(false)} />}
         </div>
         <div>
-          <h3 className="font-semibold text-chalk">Mit cookies.txt</h3>
+          <h3 className="font-semibold text-chalk">Von Hand mit cookies.txt</h3>
           <ol className="mt-1 list-decimal space-y-1 pl-5">
             <li>Melde dich in einem privaten Fenster bei YouTube an und öffne im selben Tab youtube.com/robots.txt.</li>
             <li>Exportiere die Cookies, zum Beispiel mit „Get cookies.txt LOCALLY“, und schließe das Fenster sofort.</li>
@@ -76,7 +82,7 @@ function CookieHelp() {
           </ol>
           <p className="mt-1">Zum Erneuern ersetzt du die Datei.</p>
         </div>
-        <p>Danach im Hinweis oben auf „Erneut versuchen“ tippen. Die Cookies geben vollen Zugriff auf das Konto.</p>
+        <p>Die Cookies geben vollen Zugriff auf das Konto, nimm deshalb ein Zweitkonto.</p>
       </div>
     </details>
   );
@@ -165,11 +171,12 @@ function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolea
             <input
               className="field mt-1"
               value={form.cookies_browser}
-              placeholder="firefox:/home/name/.mozilla/firefox/abcd1234.dulidan"
+              placeholder="Eigenes Profil der App"
               onChange={(event) => change({ cookies_browser: event.target.value })}
             />
             <span className="mt-1 block text-sm text-mist">
-              Browser und Profilordner auf dem Server. Hat Vorrang vor der Cookie-Datei und bleibt länger gültig.
+              Leer lassen für das Profil, das die App selbst pflegt. Sonst Browser und Ordner auf dem Server, zum Beispiel
+              „firefox:/pfad/zum/profil“.
             </span>
           </label>
           <label className="block">

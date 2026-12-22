@@ -1,0 +1,2 @@
+# Only for the automatic renewal of the YouTube session. The app runs without it.
+playwright==1.66.1

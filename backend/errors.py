@@ -74,7 +74,7 @@ class DownloadFailed(AppError):
 class BotCheck(DownloadFailed):
     """YouTube wants a sign-in. `code` is `cookies_missing` or `cookies_expired`."""
 
-    def __init__(self, code: str, *, outage: bool) -> None:
+    def __init__(self, code: str, *, outage: bool, detail: str | None = None) -> None:
         reason, advice = {
             "cookies_missing": (
                 "Es sind keine Cookies hinterlegt.",
@@ -85,6 +85,7 @@ class BotCheck(DownloadFailed):
                 "Melde dich im Browser-Profil neu bei YouTube an oder ersetze die cookies.txt.",
             ),
         }[code]
+        advice = detail or advice
         super().__init__(
             f"YouTube blockiert die Anfrage mit einer Bot-Abfrage. {reason} {advice}",
             outage=outage,

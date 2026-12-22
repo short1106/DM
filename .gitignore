@@ -6,6 +6,9 @@ node_modules/
 dist/
 .env
 /data/
+# The YouTube sign-in, in case the data folder is moved into view.
+browser-profile/
+browser-profile.tgz
 /cache/
 /cookies/*
 !/cookies/.gitkeep

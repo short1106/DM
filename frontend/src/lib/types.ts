@@ -147,6 +147,26 @@ export interface Account {
   created_at: string;
 }
 
+export interface Heartbeat {
+  mode: 'off' | 'no_browser' | 'no_profile' | 'on';
+  result: 'ok' | 'signed_out' | 'failed' | null;
+  reason: string | null;
+  last_run: string | null;
+  next_run: string | null;
+}
+
+export interface CookieLogin {
+  state: 'open' | 'done' | 'cancelled' | 'failed';
+  reason: string | null;
+  /** Null when Firefox has opened on the screen of the server. */
+  url: string | null;
+}
+
+export interface CookieCheck {
+  ok: boolean;
+  reason: string | null;
+}
+
 export interface Stats {
   users: number;
   cache_bytes: number;
@@ -157,4 +177,5 @@ export interface Stats {
   downloads_active: number;
   download_slots: number;
   sources: Source[];
+  heartbeat: Heartbeat | null;
 }

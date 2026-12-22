@@ -21,6 +21,7 @@ from backend.schemas import (
     SourceOut,
 )
 from backend.services.accounts import register
+from backend.services.cookies import source_states
 from backend.services.library import (
     AUDIO_SOURCES,
     NETWORK_KEYS,
@@ -71,7 +72,7 @@ def register_account(body: RegisterIn, user: CurrentUser, spotify: Spotify) -> M
 
 @router.get("/sources", tags=["system"])
 def read_sources(user: CurrentUser, health: Health) -> list[SourceOut]:
-    return health.snapshot()
+    return source_states(health)
 
 
 @router.get("/settings", tags=["account"])

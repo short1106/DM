@@ -53,6 +53,8 @@ database at startup; playlists, favorites and matches are kept.
 | `METADATA_FALLBACK` | `itunes` | Catalogues to ask next, comma separated, may be empty |
 | `AUDIO_CHAIN` | `youtube,soundcloud,deezer_preview` | Audio sources in the order they are tried |
 | `YOUTUBE_POT_URL` | `http://127.0.0.1:4416` | PO token service, set by Compose itself |
+| `COOKIES_HEARTBEAT_HOURS` | `6` | Hours between visits that keep the YouTube sign-in alive, `0` = off |
+| `NOVNC_PORT` | `6080` | Port of the sign-in window, on this machine only |
 | `FIREFOX_PROFILE` | | Compose only: Firefox profile to mount as `/browser` |
 | `MAX_CONCURRENT_DOWNLOADS` | `3` | Simultaneous downloads of the whole server |
 | `CACHE_MAX_GB` | `20` | Size limit of the audio cache |
@@ -132,36 +134,84 @@ YouTube changes often, and an update fixes most problems. Locally:
 make update
 ```
 
-With Compose:
-
-```bash
-docker compose build --no-cache backend && docker compose up -d
-```
+With Compose this happens by itself once [automatic updates](#automatic-updates) are on.
 
 ### 2. Cookies
 
-When YouTube answers "Sign in to confirm you're not a bot", the app repeats the request once with
-freshly read cookies. If that fails too, a banner says that the cookies are missing or expired and
-links to the instructions. After renewing them, press "Erneut versuchen" in the banner.
+When YouTube answers "Sign in to confirm you're not a bot", it wants to see a signed-in account. The
+app has its own Firefox profile for that and keeps the sign-in alive. Use a separate Google account:
+the cookies give full access to it, and they serve everybody on this server.
 
-Cookies give access to the Google account they come from, so use a separate account. They apply to
-the whole server and only an administrator can set them.
+**Sign in once, in three steps:**
 
-**From a browser profile (recommended).** Works like yt-dlp's `--cookies-from-browser`. The profile
-is read again for every request, so it only has to be renewed when YouTube ends the session.
+1. Open "Verwaltung" → "YouTube-Anmeldung" → "Anmelden". Without Docker, `make cookies-login` does
+   the same and installs the browser on the first run.
+2. Sign in to YouTube in the Firefox window. On a machine without a screen, and always with Compose,
+   the window appears in your browser at the address shown, which only works on the machine itself.
+3. Wait until YouTube appears. The window closes by itself. "YouTube prüfen" loads a piece of audio
+   to show that it works.
 
-1. In Firefox, open `about:profiles` and create a profile just for this, for example `dulidan`.
-2. Start that profile, sign in to YouTube and close the window. Leave the profile alone afterwards.
-3. Copy its "Root Directory" and enter it under "Einstellungen" → "Browser-Profil für Cookies" as
-   `firefox:/path/to/profile`.
+**What happens afterwards.**
 
-With Compose, set `FIREFOX_PROFILE=/path/to/profile` in `.env`, restart and enter
-`firefox:/browser`. Other browsers known to yt-dlp work too when the app runs without Docker, but
-Chromium-based ones encrypt their cookies with a key from the desktop session. Firefox does not,
-which makes it the only choice for containers and machines without a desktop.
+- Every six hours Firefox visits YouTube in the background, which prolongs the session.
+- If YouTube blocks a download, or if the cookies are gone, the app brings back the last good ones,
+  visits YouTube right away and repeats the download once. There are never two visits within
+  15 minutes, no matter how many downloads fail.
+- Only if YouTube has ended the session does the banner "YouTube-Cookies abgelaufen" appear, with a
+  button for a new sign-in. The [diagnosis](#diagnosis) then reports `cookies_expired`.
+- "Verwaltung" shows the last visit, its result and the next one.
 
-**From a file (fallback).** Used when no profile is set, when it cannot be read, and for the repeated
-request after a block.
+**Settings.** `COOKIES_HEARTBEAT_HOURS` in `.env` sets the interval in hours, at least a quarter of
+an hour apart. `0` switches the visits off, also those after a block. The profile lies in
+`data/browser-profile`, with Compose in the volume `dulidan_data`. Another folder can be entered
+under "Einstellungen" → "Browser-Profil" as `firefox:/path/to/folder`; it has to exist and be empty at first.
+Without the browser (`make browser` installs it) the app runs normally and uses the cookie file.
+
+**A server without a screen.** Either forward the window to your PC with
+`ssh -L 6080:localhost:6080 name@server`, press "Anmelden" and open the address on the PC. Or sign in
+on the PC and copy the profile. With Compose on both sides:
+
+1. On the PC, pack the profile and copy it to the folder of the app on the server:
+
+   ```bash
+   docker compose exec backend tar -czf /tmp/browser-profile.tgz -C /data browser-profile
+   ```
+
+   ```bash
+   docker compose cp backend:/tmp/browser-profile.tgz browser-profile.tgz
+   ```
+
+   ```bash
+   scp browser-profile.tgz name@server:dulidan-music/
+   ```
+
+2. On the server, unpack it:
+
+   ```bash
+   docker compose cp browser-profile.tgz backend:/tmp/browser-profile.tgz
+   ```
+
+   ```bash
+   docker compose exec -u root backend chmod 644 /tmp/browser-profile.tgz
+   ```
+
+   ```bash
+   docker compose exec backend tar -xzf /tmp/browser-profile.tgz -C /data
+   ```
+
+3. Delete `browser-profile.tgz` on both machines, because it contains the sign-in, and run
+   `docker compose exec -u root backend rm /tmp/browser-profile.tgz` on both. From then on use the
+   profile on the server only: two copies of one session would invalidate each other.
+
+Without Docker, stop the app and copy the folder `data/browser-profile`.
+
+**From your own browser.** yt-dlp can also read a profile you maintain yourself: enter
+`firefox:/path/to/profile`, its "Root Directory" in `about:profiles`. With Compose, set
+`FIREFOX_PROFILE=/path/to/profile` in `.env` and enter `firefox:/browser`. The app only reads such a
+profile and never opens a browser on it, so it is not kept alive.
+
+**From a file (fallback).** Used without a signed-in profile, and for the repeated request after a
+block if the visit to YouTube did not help.
 
 1. Open a private browser window, sign in to YouTube and open `https://www.youtube.com/robots.txt`
    in the same tab.
@@ -247,16 +297,50 @@ build for `arm64` and `amd64`, Compose picks the right one.
    All services have `restart: unless-stopped` and come back after a reboot or crash. Health checks
    are built in, `docker compose ps` shows their state.
 3. Set up [Tailscale](#on-the-go-zugriff-unterwegs) on the device and your phone.
-4. Provide cookies. Create the Firefox profile on any computer, close Firefox and copy the profile
-   folder to the device. Then set `FIREFOX_PROFILE` as described above. Firefox makes it
-   private to its owner, and the container reads it as user ID 1000. That is the first user of most
-   systems, otherwise run `sudo chown -R 1000 /path/to/profile`. To renew the cookies, sign in and
-   copy the folder again.
-5. Keep yt-dlp current, for example every Monday night with `crontab -e` (adjust the path):
+4. Sign in to YouTube once, see [Cookies](#2-cookies).
+5. Turn on [automatic updates](#automatic-updates).
 
-   ```cron
-   0 4 * * 1 cd /home/pi/dulidan-music && docker compose build --no-cache backend && docker compose up -d
-   ```
+### On a server, without your PC
+
+For a fresh Debian, Ubuntu or Raspberry Pi OS (64-bit) with at least 2 GB of memory, at home or
+rented. One command installs Docker, the app, automatic updates and
+[Tailscale](#from-anywhere-with-tailscale):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh
+```
+
+It asks you to sign in to Tailscale and prints the HTTPS address at the end. Open it on your phone or
+PC and [install the app](#install-as-an-app). The app listens on the server itself only, nothing is
+open to the internet. Then sign in to YouTube as described under [Cookies](#2-cookies).
+
+A device at home is the better choice: YouTube blocks addresses of data centers much more often.
+
+### Automatic updates
+
+Every six hours a script on the host looks for a new version of the app and of yt-dlp, builds it and
+restarts the app. Playback pauses for a few seconds then. If the new version does not start, the
+previous one comes back together with the database from before, and that version is skipped. Installed
+apps on phones and PCs update themselves the next time nothing is playing, so nothing ever has to be
+installed again.
+
+On Linux with systemd (`server.sh` already does this):
+
+```bash
+scripts/update.sh --install
+```
+
+On Windows with Docker Desktop, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\update.ps1 -Install
+```
+
+To update right now, leave out the option. The updates come from the branch you cloned; local commits
+are never overwritten. To switch them off, run `sudo systemctl disable --now dulidan-music-update.timer`
+or `Unregister-ScheduledTask "Dulidan Music Update"`.
+
+On Windows, also turn on "Start Docker Desktop when you sign in" in the settings of Docker Desktop.
 
 ### With systemd, without Docker
 
@@ -342,10 +426,9 @@ offer is enough, all images are available for ARM:
 
 1. Create an instance with the shape `VM.Standard.A1.Flex` and Ubuntu, within the limits marked
    "Always Free-eligible". If the region has no capacity, try again later.
-2. Connect with SSH, [install Docker](https://docs.docker.com/engine/install/ubuntu/), clone this
-   repository, write `HOST=127.0.0.1` into `.env` and run `docker compose up -d --build`.
-3. Install Tailscale as described below. No port has to be opened in Oracle's network.
-4. Provide cookies for YouTube. Addresses of data centers are asked for a sign-in much more often
+2. Connect with SSH and run the command from [On a server](#on-a-server-without-your-pc). No port has
+   to be opened in Oracle's network.
+3. Sign in to [YouTube](#2-cookies). Addresses of data centers are asked for a sign-in much more often
    than those at home.
 
 The instances are independent: each has its own database, cache and invites. To move, stop the stack
@@ -396,6 +479,8 @@ and restart.
 ### Install as an app
 
 - **Android (Chrome):** open the HTTPS address, menu ⋮ → "App installieren".
+- **PC and Mac (Chrome, Edge):** open the HTTPS address, or <http://localhost:8080> on the server
+  itself, and click the install icon in the address bar. The app gets its own window and icon.
 - **iPhone and iPad (Safari):** open the HTTPS address, share button → "Zum Home-Bildschirm".
 
 The lock screen shows title and cover. Its buttons and those of a headset control playback. Phones

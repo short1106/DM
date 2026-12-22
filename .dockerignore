@@ -6,4 +6,6 @@ frontend
 cache
 cookies
 data
+**/browser-profile
+browser-profile.tgz
 backend/tests

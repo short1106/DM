@@ -21,6 +21,7 @@ from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from backend.config import get_config
+from backend.cookies.keeper import get_keeper
 from backend.errors import AppError, BotCheck, DownloadFailed, Invalid, UpstreamError
 from backend.services.library import resolve_cookies_path, split_browser
 
@@ -32,6 +33,8 @@ PLAYER_CLIENTS = ["default", "web_safari"]
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 SOUND_ID = re.compile(r"^[0-9]{1,20}$")
 _BLOCKED = re.compile(r"HTTP Error 403|HTTP Error 429|not a bot|Sign in to confirm", re.IGNORECASE)
+# Too many requests (429) are no question of the sign-in.
+_SIGN_IN = re.compile(r"HTTP Error 403|not a bot|Sign in to confirm", re.IGNORECASE)
 _BOT_CHECK = re.compile(r"not a bot", re.IGNORECASE)
 _OFFLINE = re.compile(
     r"HTTP Error 5\d\d|timed? ?out|Failed to resolve|Unable to connect|Connection (?:refused|reset)"
@@ -212,28 +215,43 @@ def _session(
 
 
 def _with_retry[T](
-    operation: Callable[[bool], T],
+    operation: Callable[[NetworkSettings, bool], T],
     error_type: type[AppError],
     network: NetworkSettings,
     label: str = "YouTube",
 ) -> T:
     """Run a yt-dlp operation, retrying once with fresh state when the source blocks it.
 
+    For YouTube, fresh state means that the sign-in in the browser profile is renewed first.
+
     Failures behind a custom proxy say nothing about the source itself, so they are not outages.
     """
     outage = not network.proxy
+    keeper = get_keeper(network.cookies_browser) if label == "YouTube" else None
+    signed_in = network.has_cookies
+    if keeper and keeper.profile.managed:
+        signed_in = True
+        usable = keeper.ensure(network.proxy)
+        profile = f"firefox:{keeper.profile.path}" if usable else ""
+        network = replace(network, cookies_browser=profile)
+    settings = network
     for refresh in (False, True):
+        started = time.time()
         try:
-            return operation(refresh)
+            return operation(settings, refresh)
         except DownloadError as error:
             message = str(error)
             log.warning("yt-dlp: %s", clean_message(error))
             if _BLOCKED.search(message):
+                sign_in = keeper is not None and _SIGN_IN.search(message)
                 if not refresh:
+                    renewed = sign_in and keeper.renew(network.proxy, since=started)
+                    settings = network if renewed else network.for_attempt(refresh=True)
                     continue
-                if label == "YouTube" and _BOT_CHECK.search(message):
-                    code = "cookies_expired" if network.has_cookies else "cookies_missing"
-                    raise BotCheck(code, outage=outage) from error
+                problem = keeper.problem if sign_in else None
+                if problem or (label == "YouTube" and _BOT_CHECK.search(message)):
+                    code = "cookies_expired" if signed_in else "cookies_missing"
+                    raise BotCheck(code, outage=outage, detail=problem) from error
                 advice = (
                     "Hinterlege in den Einstellungen eine aktuelle cookies.txt oder einen Proxy."
                     if label == "YouTube"
@@ -255,8 +273,8 @@ def _with_retry[T](
 def _search(
     prefix: str, query: str, limit: int, network: NetworkSettings, label: str, valid: re.Pattern
 ) -> list[Video]:
-    def run(refresh: bool) -> dict[str, Any]:
-        with _session(network.for_attempt(refresh), extract_flat=True, skip_download=True) as ydl:
+    def run(settings: NetworkSettings, refresh: bool) -> dict[str, Any]:
+        with _session(settings, extract_flat=True, skip_download=True) as ydl:
             if refresh:
                 ydl.cache.remove()
             return ydl.extract_info(f"{prefix}{limit}:{query}", download=False)
@@ -293,11 +311,11 @@ def _download(
     label: str,
     cancelled: threading.Event | None,
 ) -> Path:
-    def run(refresh: bool) -> Path:
+    def run(settings: NetworkSettings, refresh: bool) -> Path:
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir(parents=True)
         options = {"format": format_selector, "outtmpl": str(directory / "source.%(ext)s")}
-        with _session(network.for_attempt(refresh), cancelled, **options) as ydl:
+        with _session(settings, cancelled, **options) as ydl:
             if refresh:
                 ydl.cache.remove()
             ydl.extract_info(url(), download=True)
@@ -324,7 +342,7 @@ def sample(
     of every answer is added to `statuses`.
     """
 
-    def run(refresh: bool) -> int:
+    def run(settings: NetworkSettings, refresh: bool) -> int:
         loaded = 0
 
         def stop_when_enough(progress: dict[str, Any]) -> None:
@@ -336,7 +354,7 @@ def sample(
         with tempfile.TemporaryDirectory(prefix="dulidan-") as directory:
             options = {"format": format_selector, "outtmpl": f"{directory}/sample.%(ext)s"}
             hooks = {"progress_hooks": [stop_when_enough]}
-            with _session(network.for_attempt(refresh), cancelled, **options, **hooks) as ydl:
+            with _session(settings, cancelled, **options, **hooks) as ydl:
                 if refresh:
                     ydl.cache.remove()
                 request = ydl.urlopen
