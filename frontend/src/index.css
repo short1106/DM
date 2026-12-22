@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-ink font-sans text-chalk antialiased;
+    overscroll-behavior: none;
+  }
+  h1,
+  h2 {
+    @apply font-display;
+  }
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-accent;
+  }
+  dialog::backdrop {
+    background: rgb(5 10 12 / 0.7);
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-ink hover:bg-[#ffc266];
+  }
+  .icon-btn {
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-raised hover:text-chalk disabled:pointer-events-none disabled:opacity-40;
+  }
+  .field {
+    @apply min-h-11 w-full rounded-lg border border-line bg-ink px-3 text-base text-chalk placeholder:text-mist/70 focus:border-accent focus:outline-none;
+  }
+  .skeleton {
+    @apply animate-pulse rounded bg-raised motion-reduce:animate-none;
+  }
+}
+
+/* Long lists skip layout and paint for rows outside the viewport. */
+.track-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+.slider {
+  --fill: 0%;
+  appearance: none;
+  height: 20px;
+  width: 100%;
+  background: transparent;
+  cursor: pointer;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, #ffb13d var(--fill), #29404a var(--fill));
+}
+.slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, #ffb13d var(--fill), #29404a var(--fill));
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  height: 14px;
+  width: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #eef3f1;
+}
+.slider::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef3f1;
+}
+
+.bars span {
+  transform-origin: bottom;
+  animation: bars 0.9s ease-in-out infinite alternate;
+}
+.bars span:nth-child(2) {
+  animation-delay: -0.5s;
+}
+.bars span:nth-child(3) {
+  animation-delay: -0.2s;
+}
+.bars[data-paused='true'] span {
+  animation-play-state: paused;
+}
+@keyframes bars {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bars span {
+    animation: none;
+  }
+}
+
+.card-grid {
+  display: grid;
+  gap: 1.25rem 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 42vw), 1fr));
+}

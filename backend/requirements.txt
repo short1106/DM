@@ -1,0 +1,12 @@
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+sqlalchemy==2.1.10
+alembic==1.20.1
+httpx==0.29.0
+pyjwt[crypto]==2.15.1
+pydantic==2.14.4
+pydantic-settings==2.16.4
+# YouTube changes frequently, so yt-dlp is the one dependency that floats upwards.
+# The "default" extra ships the challenge solver scripts, deno is the runtime for them.
+yt-dlp[default]>=2026.12.12
+deno>=2.3.0

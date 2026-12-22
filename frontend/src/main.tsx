@@ -1,0 +1,58 @@
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/figtree';
+import './index.css';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { registerSW } from 'virtual:pwa-register';
+import { AuthProvider } from './auth/AuthContext';
+import { Layout } from './components/Layout';
+import { Toasts } from './components/Status';
+import { queryClient } from './lib/queries';
+import { AlbumPage, ArtistPage } from './pages/CatalogPages';
+import { LoginPage } from './pages/LoginPage';
+import { PlaylistPage, PlaylistsPage } from './pages/PlaylistPages';
+import { QueuePage } from './pages/QueuePage';
+import { SearchPage } from './pages/SearchPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { connectMediaSession } from './player/mediaSession';
+import { usePlayer } from './player/store';
+
+// Applying an update reloads the page, so wait until nothing is playing.
+const applyUpdate = registerSW({
+  onNeedRefresh() {
+    if (!usePlayer.getState().playing) return void applyUpdate();
+    const unsubscribe = usePlayer.subscribe((state) => {
+      if (state.playing) return;
+      unsubscribe();
+      void applyUpdate();
+    });
+  },
+});
+connectMediaSession();
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route element={<Layout />}>
+              <Route path="/suche" element={<SearchPage />} />
+              <Route path="/album/:id" element={<AlbumPage />} />
+              <Route path="/interpret/:id" element={<ArtistPage />} />
+              <Route path="/playlists" element={<PlaylistsPage />} />
+              <Route path="/playlist/:id" element={<PlaylistPage />} />
+              <Route path="/warteschlange" element={<QueuePage />} />
+              <Route path="/einstellungen" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/suche" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+        <Toasts />
+      </AuthProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);

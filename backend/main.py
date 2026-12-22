@@ -1,0 +1,56 @@
+"""Application factory and startup."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from backend.auth import get_auth_provider
+from backend.auth.base import load_or_create_user
+from backend.db import run_migrations
+from backend.errors import AppError
+from backend.models import LOCAL_USER_ID
+from backend.routers import account, catalog, playback, playlists
+from backend.services.audio import close_audio, get_audio
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# httpx logs full URLs, which would put search queries into the log.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    run_migrations()
+    load_or_create_user(LOCAL_USER_ID, None, "Lokal")
+    # Fail at startup instead of on the first request when something is misconfigured.
+    get_auth_provider()
+    get_audio()
+    yield
+    close_audio()
+
+
+app = FastAPI(
+    title="Dulidan Music",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
+)
+for module in (account, catalog, playlists, playback):
+    app.include_router(module.router)
+
+
+@app.exception_handler(AppError)
+def handle_app_error(_: Request, error: AppError) -> JSONResponse:
+    headers = {"Retry-After": str(error.retry_after)} if error.retry_after else None
+    return JSONResponse({"detail": error.message}, error.status_code, headers)
+
+
+@app.exception_handler(RequestValidationError)
+def handle_validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
+    fields = ", ".join(str(e["loc"][-1]) for e in error.errors())
+    return JSONResponse({"detail": f"Ungültige Eingabe: {fields}"}, 422)

@@ -1,0 +1,9 @@
+**/__pycache__
+**/.pytest_cache
+.git
+.env
+frontend
+cache
+cookies
+data
+backend/tests
