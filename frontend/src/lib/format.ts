@@ -18,6 +18,11 @@ export function formatDate(timestamp: string): string {
   return new Date(`${timestamp}Z`).toLocaleDateString('de-DE', { dateStyle: 'medium' });
 }
 
+/** Takes a timestamp with a zone. */
+export function formatMoment(timestamp: string): string {
+  return new Date(timestamp).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 export function countTracks(count: number): string {
   return count === 1 ? '1 Titel' : `${count} Titel`;
 }

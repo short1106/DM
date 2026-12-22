@@ -12,6 +12,7 @@ from backend.errors import Conflict, NotFound
 from backend.models import LOCAL_USER_ID, Download, Invite, User, utcnow
 from backend.schemas import InviteOut, SourceOut, StatsOut, UserOut
 from backend.services.accounts import create_invite
+from backend.services.cookies import current_keeper, heartbeat_status, source_states
 from backend.services.health import LABELS
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -69,7 +70,8 @@ def read_stats(admin: AdminUser, db: Db, audio: Audio, health: Health) -> StatsO
         ),
         downloads_active=audio.slots.active,
         download_slots=audio.slots.limit,
-        sources=health.snapshot(),
+        sources=source_states(health),
+        heartbeat=heartbeat_status(current_keeper()),
     )
 
 
@@ -80,4 +82,4 @@ def reset_source(name: str, admin: AdminUser, health: Health, audio: Audio) -> l
         raise NotFound("Diese Quelle gibt es nicht.")
     health.reset(name)
     audio.forget_previews()
-    return health.snapshot()
+    return source_states(health)

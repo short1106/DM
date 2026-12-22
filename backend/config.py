@@ -31,6 +31,12 @@ class Config(BaseSettings):
     spotify_client_secret: str = ""
     spotify_redirect_uri: str = "http://127.0.0.1:8080/api/auth/spotify/callback"
 
+    # Hours between two visits that keep the YouTube sign-in alive, 0 switches them off.
+    cookies_heartbeat_hours: float = Field(default=6, ge=0)
+    # Where the sign-in window appears on machines without a screen.
+    novnc_host: str = "127.0.0.1"
+    novnc_port: int = 6080
+
     cache_max_gb: float = 20.0
     max_concurrent_downloads: int = Field(default=3, ge=1, le=20)
     data_dir: Path = Path("./data")

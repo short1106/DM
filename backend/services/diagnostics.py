@@ -12,6 +12,7 @@ from yt_dlp.utils import DownloadError
 from backend.audio.preview import PREVIEW, DeezerPreviewSource
 from backend.audio.sources import SOURCES
 from backend.config import get_config
+from backend.cookies.keeper import get_keeper
 from backend.errors import AppError, BotCheck
 from backend.metadata import Catalog
 from backend.metadata.base import TrackMeta
@@ -20,7 +21,8 @@ from backend.services.health import LABELS, SourceHealth
 from backend.services.youtube import NetworkSettings
 
 SAMPLE_BYTES = 256 * 1024
-STAGE_SECONDS = 90
+# Long enough for renewing the sign-in and a second attempt.
+STAGE_SECONDS = 150
 FORMAT = "bestaudio[acodec=opus]/bestaudio/best"
 
 REFERENCE_VIDEO = "dQw4w9WgXcQ"
@@ -66,6 +68,12 @@ class Diagnosis:
     po_token_service: str | None
     po_token_error: str | None
     stages: list[Stage]
+
+
+def signed_out(network: NetworkSettings) -> str | None:
+    """Why the browser profile needs a person, unless a cookie file takes its place."""
+    keeper = get_keeper(network.cookies_browser)
+    return keeper.problem if keeper and not network.cookies_path else None
 
 
 async def _po_token_service() -> str | None:
@@ -146,6 +154,10 @@ async def diagnose(catalog: Catalog, network: NetworkSettings, health: SourceHea
     stages = []
     for name, check in checks.items():
         stage = await _run(Stage(name, LABELS[name]), check)
+        if name == "youtube" and not stage.problem and (reason := signed_out(network)):
+            # Playback may still work without a sign-in, but it hangs by a thread.
+            stage.problem = "cookies_expired"
+            stage.reason = f"{stage.reason or ''} {reason}".strip()
         if stage.status == "ok":
             health.record_success(name)
         elif stage.problem:

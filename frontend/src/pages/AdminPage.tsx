@@ -2,13 +2,14 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Copy, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { CookieCheckButton, CookieLoginDialog } from '../components/CookieLogin';
 import { Dialog } from '../components/Dialog';
 import { Empty, Failure, RowSkeleton } from '../components/Status';
 import { api } from '../lib/api';
-import { formatBytes, formatDate } from '../lib/format';
+import { formatBytes, formatDate, formatMoment } from '../lib/format';
 import { keys, queryClient } from '../lib/queries';
 import { toast } from '../lib/toast';
-import type { Account, Invite, Source, Stats } from '../lib/types';
+import type { Account, Heartbeat, Invite, Source, Stats } from '../lib/types';
 
 const adminKeys = { stats: ['admin', 'stats'], invites: ['admin', 'invites'], users: ['admin', 'users'] };
 const refresh = () => queryClient.invalidateQueries({ queryKey: ['admin'] });
@@ -22,6 +23,44 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
       </div>
       {children}
     </section>
+  );
+}
+
+const HEARTBEAT_MODES = {
+  off: 'Ausgeschaltet',
+  no_browser: 'Browser nicht installiert, die Cookie-Datei wird benutzt',
+  no_profile: 'Noch nicht angemeldet',
+  on: 'Noch nicht gelaufen',
+};
+const HEARTBEAT_RESULTS = { ok: 'Erfolgreich', signed_out: 'Neue Anmeldung nötig', failed: 'Fehlgeschlagen' };
+
+function SignIn({ heartbeat }: { heartbeat: Heartbeat }) {
+  const [open, setOpen] = useState(false);
+  const { mode, result, reason, last_run, next_run } = heartbeat;
+  const facts = [
+    ['Letzter Lauf', last_run ? formatMoment(last_run) : '–'],
+    ['Ergebnis', result ? HEARTBEAT_RESULTS[result] : HEARTBEAT_MODES[mode]],
+    ['Nächster Lauf', next_run ? formatMoment(next_run) : mode === 'off' ? 'Ausgeschaltet' : '–'],
+  ];
+  return (
+    <Section title="YouTube-Anmeldung">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-sm text-mist">{label}</dt>
+            <dd className={label === 'Ergebnis' && result && result !== 'ok' ? 'text-alert' : ''}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {reason && <p className="mt-3 break-words text-sm text-mist">{reason}</p>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" className="btn" onClick={() => setOpen(true)}>
+          {mode === 'no_profile' ? 'Anmelden' : 'Neu anmelden'}
+        </button>
+        <CookieCheckButton />
+      </div>
+      {open && <CookieLoginDialog onClose={() => setOpen(false)} />}
+    </Section>
   );
 }
 
@@ -71,6 +110,7 @@ function Statistics() {
           <div className="h-full bg-accent" style={{ width: `${share}%` }} />
         </div>
       </Section>
+      {data.heartbeat && <SignIn heartbeat={data.heartbeat} />}
       <Section title="Quellen">
         <ul className="divide-y divide-line border-y border-line">
           {data.sources.map((source) => (

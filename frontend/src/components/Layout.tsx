@@ -1,12 +1,9 @@
 import { Library, ListMusic, LogOut, Plus, Search, Settings, ShieldCheck, TriangleAlert, User } from 'lucide-react';
-import { useMutation } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { api } from '../lib/api';
-import { keys, queryClient, useCookieProblem, useDegradedSources, usePlaylists, useSettings } from '../lib/queries';
-import { toast } from '../lib/toast';
-import type { Source } from '../lib/types';
+import { useCookieProblem, useDegradedSources, usePlaylists, useSettings } from '../lib/queries';
+import { CookieCheckButton, CookieLoginDialog } from './CookieLogin';
 import { usePlayer } from '../player/store';
 import { useShortcuts } from '../player/useShortcuts';
 import { Cover } from './Cover';
@@ -116,16 +113,12 @@ function CookieBanner() {
   const isAdmin = user?.role === 'admin';
   const settings = useSettings(isAdmin).data;
   const [seen, setSeen] = useState(() => localStorage.getItem(SETUP_SEEN_KEY) !== null);
-  const retry = useMutation({
-    mutationFn: () => api.post<Source[]>('/admin/sources/youtube/reset'),
-    onSuccess: (sources) => {
-      queryClient.setQueryData(keys.sources, sources);
-      toast('Der nächste Titel wird wieder bei YouTube geladen');
-    },
-  });
+  const [login, setLogin] = useState(false);
 
+  const closeLogin = useCallback(() => setLogin(false), []);
   const setup = isAdmin && !seen && settings && !settings.cookies_path && !settings.cookies_browser;
-  if (!problem && !setup) return null;
+  const dialog = login && <CookieLoginDialog onClose={closeLogin} />;
+  if (!problem && !setup) return dialog;
   const [title, text] = {
     cookies_expired: ['YouTube-Cookies abgelaufen.', 'YouTube verlangt eine neue Anmeldung, bis dahin fehlen volle Titel.'],
     cookies_missing: ['YouTube verlangt eine Anmeldung.', 'Es sind keine Cookies hinterlegt, bis dahin fehlen volle Titel.'],
@@ -139,14 +132,12 @@ function CookieBanner() {
         {!isAdmin && ' Bitte gib der Person Bescheid, die den Server betreibt.'}
       </p>
       {isAdmin && (
-        <div className="flex gap-2">
-          <Link to="/einstellungen?hilfe=cookies" className="btn">
-            {problem === 'cookies_expired' ? 'Cookies erneuern' : 'Cookies hinterlegen'}
-          </Link>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn" onClick={() => setLogin(true)}>
+            {problem === 'cookies_expired' ? 'Neu anmelden' : 'Bei YouTube anmelden'}
+          </button>
           {problem ? (
-            <button type="button" className="btn" disabled={retry.isPending} onClick={() => retry.mutate()}>
-              Erneut versuchen
-            </button>
+            <CookieCheckButton />
           ) : (
             <button
               type="button"
@@ -161,6 +152,7 @@ function CookieBanner() {
           )}
         </div>
       )}
+      {dialog}
     </div>
   );
 }
