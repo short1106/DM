@@ -18,8 +18,8 @@ function Start() {
   const start = useMutation({ mutationFn: startJam, onError: showError });
   return (
     <div className="max-w-xl">
-      <h1 className="text-3xl font-bold">Jam</h1>
-      <p className="mb-6 mt-2 text-mist">
+      <h1 className="page-title">Jam</h1>
+      <p className="mb-6 mt-3 text-mist">
         Hört zusammen dieselbe Musik, jeder auf seinem Gerät und alle an derselben Stelle. Die Warteschlange gehört
         euch gemeinsam.
       </p>
@@ -72,8 +72,8 @@ function Invitation({ code }: { code: string }) {
   if (!data) return <p role="status">Der Jam wird gesucht …</p>;
   return (
     <div className="max-w-xl">
-      <h1 className="text-3xl font-bold">Jam von {data.host}</h1>
-      <p className="mb-6 mt-2 text-mist">
+      <h1 className="page-title">Jam von {data.host}</h1>
+      <p className="mb-6 mt-3 text-mist">
         {data.member_count === 1 ? 'Eine Person hört' : `${data.member_count} Personen hören`} gerade zu. Was bei dir
         läuft, wird durch den Jam ersetzt.
       </p>
@@ -101,8 +101,8 @@ function Session({ jam }: { jam: Jam }) {
 
   return (
     <div className="max-w-xl">
-      <h1 className="text-3xl font-bold">Jam läuft</h1>
-      <p className="mt-2 text-mist">Schick den Link an alle, die mithören sollen. Sie brauchen ein Konto auf diesem Server.</p>
+      <h1 className="page-title">Jam läuft</h1>
+      <p className="mt-3 text-mist">Schick den Link an alle, die mithören sollen. Sie brauchen ein Konto auf diesem Server.</p>
       <p className="mt-5 font-display text-4xl font-bold tracking-widest text-accent">{jam.code}</p>
       <p className="mt-1 select-all break-all text-sm text-mist">{link}</p>
       <div className="mt-4 flex flex-wrap gap-2">
@@ -142,7 +142,7 @@ function Session({ jam }: { jam: Jam }) {
         <label className="mt-5 flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-[#ffb238]"
+            className="h-5 w-5 accent-accent"
             checked={change.isPending ? change.variables : jam.guests_control}
             disabled={change.isPending}
             onChange={(event) => change.mutate(event.target.checked)}

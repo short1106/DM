@@ -83,7 +83,7 @@ export function TrackRow({ track, onPlay, active, handle, onRemove, removeLabel,
           <span className={`block truncate font-medium ${current ? 'text-accent' : ''}`}>{track.title}</span>
           <span className="block truncate text-sm text-mist">{note ? `${track.artist} · ${note}` : track.artist}</span>
         </span>
-        <span className="hidden min-w-0 flex-[2] truncate text-sm text-mist lg:block">{track.album}</span>
+        <span className="hidden min-w-0 flex-[2] truncate text-sm text-mist 2xl:block">{track.album}</span>
         {track.resolve_state === 'failed' && (
           <TriangleAlert size={16} className="shrink-0 text-alert" aria-label="Nicht abspielbar" />
         )}

@@ -1,124 +1,135 @@
 #!/bin/sh
-# Puts Dulidan Music online on a fresh Ubuntu or Debian server: Docker, the app with accounts,
-# HTTPS for your address and automatic updates. Running it again is safe, it offers the previous
-# answers.
+# Sets up Dulidan Music on a fresh Debian, Ubuntu or Raspberry Pi OS (64-bit), so that it runs
+# without your PC: Docker, the app, automatic updates and an HTTPS address.
+# Running it again is safe.
+#
+#   server.sh            only your own devices with Tailscale can open the app
+#   server.sh --public   everybody with the address can open it, through Tailscale Funnel
+#   server.sh --domain   the same under your own address, for example from DuckDNS, without
+#                        Tailscale. The ports 80 and 443 have to be open.
 set -eu
 
-fail() { echo "$*" >&2; exit 1; }
-
-saved() { [ ! -f .env ] || sed -n "s/^$1=//p" .env | tail -n 1; }
-
-save() {
-    grep -v "^$1=" .env > .env.new || true
-    echo "$1=$2" >> .env.new
-    chmod 600 .env.new
-    mv .env.new .env
-}
-
-# The script itself can arrive through a pipe, so the answers come from the terminal.
+# Asks on the terminal, because the script itself may come through a pipe.
 ask() {
-    previous=$(saved "$1")
-    while :; do
-        printf '%s%s: ' "$2" "${previous:+ [$previous]}" > /dev/tty
-        read -r answer < /dev/tty || fail "No answer."
-        answer=$(printf '%s' "${answer:-$previous}" | tr -d '[:space:]')
-        [ -z "$answer" ] || break
+    printf '%s ' "$1" >/dev/tty
+    read -r answer </dev/tty
+}
+
+read_setting() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -n 1; }
+
+write_setting() {
+    touch .env
+    lines=$(grep -v "^$1=" .env || true)
+    printf '%s\n%s=%s\n' "$lines" "$1" "$2" > .env
+}
+
+ask_who_may_enter() {
+    # On the internet a stranger could be faster, so the administrator has to be known before.
+    answer=$(read_setting ADMIN_EMAIL)
+    until echo "$answer" | grep -Eq '^[^[:space:]@$#"'"'"']+@[^[:space:]@$#"'"'"']+$'; do
+        ask "E-Mail deines Dulidan-Kontos (das Konto muss es schon geben):"
     done
-}
-
-is_secret_key() {
-    case $1 in
-        sb_secret_*) return 0 ;;
-        eyJ*) ;;
-        *) return 1 ;;
-    esac
-    payload=$(printf '%s' "$1" | cut -d. -f2 | tr '_-' '/+')
-    while [ $((${#payload} % 4)) -ne 0 ]; do payload="$payload="; done
-    printf '%s' "$payload" | base64 -d 2>/dev/null | grep -q service_role
-}
-
-configure() {
-    [ -f .env ] || (umask 077 && : > .env)
-
-    ask PUBLIC_DOMAIN "Address of the app, for example my-music.duckdns.org"
-    domain=$(printf '%s' "$answer" | sed 's|^[a-z]*://||; s|/.*$||' | tr '[:upper:]' '[:lower:]')
-    case $domain in *.*) ;; *) fail "'$domain' is not a complete address." ;; esac
-    save PUBLIC_DOMAIN "$domain"
-    case $domain in *.duckdns.org) point_duckdns ;; esac
-
-    ask SUPABASE_URL "Supabase project URL, https://....supabase.co"
-    url=${answer%/}
-    case $url in https://*) ;; *) fail "The project URL has to start with https://" ;; esac
-    save SUPABASE_URL "$url"
-
-    ask SUPABASE_ANON_KEY "Supabase publishable key (or anon key)"
-    if is_secret_key "$answer"; then
-        fail "This is the secret key. It must not be used here, take the publishable key."
+    write_setting ADMIN_EMAIL "$answer"
+    if [ -z "$(read_setting INVITES_REQUIRED)" ]; then
+        ask "Darf sich jeder ein Konto machen? Bei n nur mit Einladung von dir. (j/n)"
+        case "$answer" in
+            j* | J*) write_setting INVITES_REQUIRED false ;;
+            *) write_setting INVITES_REQUIRED true ;;
+        esac
     fi
-    save SUPABASE_ANON_KEY "$answer"
+}
 
-    ask ADMIN_EMAIL "Your e-mail address, this account becomes the administrator"
-    save ADMIN_EMAIL "$answer"
-
-    save AUTH_PROVIDER supabase
-    save COMPOSE_PROFILES public
-    # Only Caddy is reachable from outside.
-    save HOST 127.0.0.1
+ask_domain() {
+    domain=$(read_setting PUBLIC_DOMAIN)
+    until echo "$domain" | grep -Eq '^[a-z0-9-]+([.][a-z0-9-]+)+$'; do
+        ask "Adresse der App, zum Beispiel meine-musik.duckdns.org:"
+        domain=$(printf '%s' "$answer" | sed 's|^[a-zA-Z]*://||; s|/.*$||' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+    done
+    case "$domain" in *.duckdns.org) point_duckdns ;; esac
+    write_setting PUBLIC_DOMAIN "$domain"
+    write_setting COMPOSE_PROFILES public
+    write_setting HOST 127.0.0.1
 }
 
 # The token is used here once and stored nowhere.
 point_duckdns() {
-    printf 'DuckDNS token (not shown, empty if the address points here already): ' > /dev/tty
-    stty -echo < /dev/tty
-    trap 'stty echo < /dev/tty' EXIT INT TERM
-    read -r token < /dev/tty || true
-    stty echo < /dev/tty
+    printf 'DuckDNS-Token (bleibt unsichtbar, leer lassen, wenn die Adresse schon hierher zeigt): ' >/dev/tty
+    trap 'stty echo </dev/tty' EXIT
+    trap 'exit 130' INT TERM
+    stty -echo </dev/tty
+    read -r token </dev/tty || true
+    stty echo </dev/tty
     trap - EXIT INT TERM
-    echo > /dev/tty
+    echo >/dev/tty
     [ -n "$token" ] || return 0
     # Through standard input, because other users can see the arguments of a command.
     result=$(printf 'url = "https://www.duckdns.org/update?domains=%s&token=%s&ip="\n' \
         "${domain%.duckdns.org}" "$token" | curl -fsS --ipv4 --config -) || result=
-    [ "$result" = OK ] || fail "DuckDNS did not accept this. Check the address and the token."
+    if [ "$result" != OK ]; then
+        echo "DuckDNS hat das abgelehnt. Prüfe Adresse und Token und starte noch einmal." >&2
+        exit 1
+    fi
 }
 
 # Asks Caddy directly. Its certificate only arrives if the ports are open from outside.
-is_online() {
+wait_for_certificate() {
+    echo "Warte auf das Zertifikat ..."
     for _ in $(seq 24); do
-        curl -fsS -o /dev/null --max-time 5 --resolve "$domain:443:127.0.0.1" \
-            "https://$domain/api/health" 2>/dev/null && return 0
+        if curl -fsS -o /dev/null --max-time 5 --resolve "$domain:443:127.0.0.1" \
+            "https://$domain/api/health" 2>/dev/null; then
+            echo "Fertig. Dulidan Music ist online: https://$domain"
+            return 0
+        fi
         sleep 5
     done
-    return 1
+    echo "Die App läuft, aber https://$domain hat noch kein Zertifikat. Öffne bei deinem Anbieter die" >&2
+    echo "Ports 80 und 443 und prüfe, ob die Adresse auf diesen Server zeigt. Danach geht es von" >&2
+    echo "allein weiter, du musst nichts neu starten." >&2
+    exit 1
 }
 
 main() {
+    case "${1:-}" in
+        "" | --public | --domain) mode=${1:-} ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
     folder=${DULIDAN_DIR:-$HOME/dulidan-music}
     repository=${DULIDAN_REPOSITORY:-https://github.com/short1106/dm.git}
     sudo=$([ "$(id -u)" = 0 ] || echo sudo)
 
     $sudo apt-get update -qq
     $sudo apt-get install -y -qq ca-certificates curl git >/dev/null
+    [ -d "$folder/.git" ] || git clone "$repository" "$folder"
+    cd "$folder"
+    # The app itself listens on this machine only, Tailscale or Caddy pass the visitors on.
+    [ -f .env ] || echo "HOST=127.0.0.1" > .env
+    case "$mode" in
+        --domain) ask_domain; ask_who_may_enter ;;
+        --public) ask_who_may_enter ;;
+    esac
+
     command -v docker >/dev/null || curl -fsSL https://get.docker.com | $sudo sh
     $sudo systemctl enable --now docker
     if [ -n "$sudo" ]; then sudo usermod -aG docker "$(id -un)"; fi
-
-    [ -d "$folder/.git" ] || git clone "$repository" "$folder"
-    cd "$folder"
-    configure
     $sudo docker compose up -d --build --wait
     scripts/update.sh --install
+    if [ "$mode" = --domain ]; then
+        wait_for_certificate
+        return
+    fi
 
-    echo "Waiting for the certificate ..."
-    if is_online; then
-        echo "Dulidan Music is online: https://$domain"
-        echo "Create your account there first, with $(saved ADMIN_EMAIL)."
+    command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | $sudo sh
+    echo "Öffne die folgende Adresse und melde dich bei Tailscale an."
+    $sudo tailscale up
+    port=$(read_setting PORT)
+    if [ "$mode" = --public ]; then
+        echo "Erscheint gleich ein Link, öffne ihn und erlaube dort Funnel."
+        $sudo tailscale funnel --bg "${port:-8080}"
+        echo "Fertig. Dulidan Music ist über die https-Adresse oben für alle erreichbar."
     else
-        echo "The app runs, but there is no certificate for https://$domain yet." >&2
-        echo "Open the ports 80 and 443 in the network settings of your provider and check that" >&2
-        echo "the address points to this server. Caddy keeps trying, nothing has to be restarted." >&2
-        exit 1
+        $sudo tailscale serve --bg "${port:-8080}"
+        echo "Fertig. Installiere Tailscale auf deinem Handy und öffne die https-Adresse oben."
     fi
 }
 
-[ -n "${DULIDAN_SOURCED:-}" ] || main "$@"
+main "$@"

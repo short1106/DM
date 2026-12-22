@@ -96,3 +96,42 @@ def test_query_token_is_limited_to_streams(supabase, signing_key):
     # Authenticated, so the unknown track is what the request fails on.
     assert supabase.get("/api/stream/12345", params=params).status_code == 404
     assert supabase.get("/api/stream/12345").status_code == 401
+
+
+def test_anonymous_sign_ins_are_rejected(supabase, signing_key):
+    headers = bearer(token(signing_key, is_anonymous=True))
+    assert supabase.get("/api/me", headers=headers).status_code == 401
+
+
+def test_login_page_learns_how_to_sign_in(environment, supabase):
+    # Public on purpose, nobody is signed in yet.
+    config = supabase.get("/api/auth/config").json()
+    assert (config["provider"], config["url"]) == ("supabase", "https://project.supabase.co")
+
+
+def test_dulidan_account_is_the_default(environment):
+    from backend.config import DULIDAN_SUPABASE_KEY, DULIDAN_SUPABASE_URL, Config
+
+    environment.delenv("AUTH_PROVIDER")
+    environment.setenv("SUPABASE_URL", "")
+    environment.setenv("SUPABASE_ANON_KEY", "")
+    config = Config()
+    assert config.auth_provider == "supabase"
+    assert config.supabase_url == DULIDAN_SUPABASE_URL
+    assert config.supabase_anon_key == DULIDAN_SUPABASE_KEY
+
+
+def test_first_account_takes_over_local_data(supabase, signing_key):
+    from backend.db import session_scope
+    from backend.models import Playlist, Setting
+
+    with session_scope() as db:
+        db.add(Playlist(name="Von früher"))
+        db.add(Setting(key="proxy", value="http://proxy"))
+    a, b = bearer(token(signing_key)), bearer(token(signing_key, sub="user-b"))
+    me = supabase.get("/api/me", headers=a).json()
+    assert me["role"] == "admin"
+    assert [p["name"] for p in supabase.get("/api/playlists", headers=a).json()] == ["Von früher"]
+    assert supabase.get("/api/settings", headers=a).json()["proxy"] == "http://proxy"
+    assert supabase.get("/api/me", headers=b).json()["role"] == "user"
+    assert supabase.get("/api/playlists", headers=b).json() == []

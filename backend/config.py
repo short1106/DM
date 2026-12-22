@@ -7,6 +7,10 @@ from typing import Literal, Self
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# The project behind the Dulidan account, shared by all Dulidan apps. Both values are public.
+DULIDAN_SUPABASE_URL = "https://oltvnlvyfhhlfoiytgoa.supabase.co"
+DULIDAN_SUPABASE_KEY = "sb_publishable_PJFNgkv5DSSUpgxoOMMJ_A_pWm2YmrP"
+
 
 def split_names(value: str) -> list[str]:
     return [name.strip() for name in value.split(",") if name.strip()]
@@ -43,14 +47,15 @@ class Config(BaseSettings):
     cache_dir: Path = Path("./cache")
     cookies_dir: Path = Path("./cookies")
 
-    auth_provider: Literal["local", "supabase"] = "local"
+    auth_provider: Literal["local", "supabase"] = "supabase"
+    # Empty means the Dulidan account.
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_jwks_url: str = ""
-    invites_required: bool = True
-    # The account that administers the server. Without it, the first one to sign in does.
+    invites_required: bool = False
+    # Only this account can become the administrator. Empty means the first one.
     admin_email: str = ""
-    # Set when the app is on the internet, see `docker-compose.yml`.
+    # Set when the app has its own address on the internet, see `docker-compose.yml`.
     public_domain: str = ""
 
     @field_validator("web_dir", mode="before")
@@ -63,6 +68,13 @@ class Config(BaseSettings):
     def _no_public_server_without_accounts(self) -> Self:
         if self.public_domain and self.auth_provider == "local":
             raise ValueError("PUBLIC_DOMAIN needs accounts, set AUTH_PROVIDER=supabase")
+        return self
+
+    @model_validator(mode="after")
+    def _dulidan_account(self) -> Self:
+        if not self.supabase_url:
+            self.supabase_url = DULIDAN_SUPABASE_URL
+            self.supabase_anon_key = DULIDAN_SUPABASE_KEY
         return self
 
     @property

@@ -140,7 +140,7 @@ def test_projects_with_a_shared_secret(legacy):
             assert client.get("/api/me", headers=bearer(valid)).json()["id"] == "u1"
         assert asked == ["public", "public"]
         public = client.get("/api/auth/config").json()
-        assert (public["provider"], public["supabase_key"]) == ("supabase", "public")
+        assert (public["provider"], public["key"]) == ("supabase", "public")
 
 
 @pytest.mark.parametrize(("admin", "status"), [("chef@example.com", 200), ("other@x.de", 403)])

@@ -1,4 +1,4 @@
-import { ListEnd, ListPlus, Play, Shuffle } from 'lucide-react';
+import { ListEnd, ListPlus, Shuffle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from '../lib/toast';
@@ -6,6 +6,7 @@ import type { Album, Artist, Track } from '../lib/types';
 import { usePlayer } from '../player/store';
 import { Cover } from './Cover';
 import { openDialog } from './dialogs';
+import { Mark } from './Logo';
 
 interface HeaderProps {
   title: string;
@@ -26,18 +27,18 @@ export function CollectionHeader({ title, cover, round, tracks, isPlaylist, chil
   };
   return (
     <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end">
-      <Cover url={cover} round={round} className="h-36 w-36 sm:h-48 sm:w-48" />
+      <Cover url={cover} round={round} className="h-36 w-36 sm:h-48 sm:w-48 lg:h-36 lg:w-36 xl:h-48 xl:w-48" />
       <div className="min-w-0 flex-1">
-        <h1 className="break-words text-3xl font-bold leading-tight sm:text-4xl">{title}</h1>
-        <div className="mt-1 text-mist">{children}</div>
+        <h1 className="hyphens-auto break-words text-4xl font-extrabold leading-none tracking-tight sm:text-5xl lg:text-4xl xl:text-6xl">{title}</h1>
+        <div className="mt-2 text-mist">{children}</div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary min-h-12 px-6 text-base"
             disabled={!tracks.length}
             onClick={() => usePlayer.getState().playTracks(tracks, usePlayer.getState().shuffle ? undefined : 0)}
           >
-            <Play size={18} fill="currentColor" aria-hidden /> Abspielen
+            <Mark plain className="w-4" /> Abspielen
           </button>
           <button
             type="button"
@@ -84,7 +85,7 @@ export function CollectionHeader({ title, cover, round, tracks, isPlaylist, chil
 export function HeaderSkeleton() {
   return (
     <div className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end">
-      <div className="skeleton h-36 w-36 sm:h-48 sm:w-48" />
+      <div className="skeleton h-36 w-36 sm:h-48 sm:w-48 lg:h-36 lg:w-36 xl:h-48 xl:w-48" />
       <div className="flex-1 space-y-3">
         <div className="skeleton h-9 w-2/3" />
         <div className="skeleton h-4 w-1/3" />

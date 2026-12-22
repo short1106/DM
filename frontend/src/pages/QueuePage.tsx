@@ -12,16 +12,16 @@ export function QueuePage() {
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">Warteschlange</h1>
+        <h1 className="page-title">Warteschlange</h1>
         {jam ? (
           <Link to="/jam" className="btn">
             Jam {jam.code}
           </Link>
         ) : (
           queue.length > 0 && (
-          <button type="button" className="btn" onClick={clear}>
-            Leeren
-          </button>
+            <button type="button" className="btn" onClick={clear}>
+              Leeren
+            </button>
           )
         )}
       </div>

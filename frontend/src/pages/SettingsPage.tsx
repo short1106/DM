@@ -5,9 +5,38 @@ import { useAuth } from '../auth/AuthContext';
 import { CookieCheckButton, CookieLoginDialog } from '../components/CookieLogin';
 import { Failure } from '../components/Status';
 import { api } from '../lib/api';
+import { isInstalled, useInstall } from '../lib/install';
 import { keys, queryClient, useSettings } from '../lib/queries';
 import { toast } from '../lib/toast';
 import type { Settings } from '../lib/types';
+
+function installHint(): string {
+  if (!window.isSecureContext) return 'Das geht nur über die Adresse mit https.';
+  // iPads pretend to be a Mac.
+  if (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+    return 'Öffne diese Seite in Safari, tippe auf „Teilen“ und dann auf „Zum Home-Bildschirm“.';
+  }
+  if (/Android/.test(navigator.userAgent)) return 'Öffne diese Seite in Chrome, tippe auf das Menü ⋮ und dann auf „App installieren“.';
+  return 'Öffne diese Seite in Chrome oder Edge und klicke rechts in der Adresszeile auf das Installieren-Symbol.';
+}
+
+function InstallApp() {
+  const install = useInstall();
+  if (isInstalled()) return null;
+  return (
+    <section className="mb-10">
+      <h2 className="text-xl font-semibold">Als App installieren</h2>
+      <p className="mb-4 mt-1 text-mist">
+        Mit eigenem Symbol und Fenster, auf dem Handy und am Computer. {!install && installHint()}
+      </p>
+      {install && (
+        <button type="button" className="btn btn-primary" onClick={install}>
+          App installieren
+        </button>
+      )}
+    </section>
+  );
+}
 
 function SpotifyAccount() {
   const { user } = useAuth();
@@ -222,7 +251,8 @@ export function SettingsPage() {
   const { data, error, refetch } = useSettings();
   return (
     <div className="max-w-xl">
-      <h1 className="mb-6 text-3xl font-bold">Einstellungen</h1>
+      <h1 className="mb-6 page-title">Einstellungen</h1>
+      <InstallApp />
       {user?.spotify_available && <SpotifyAccount />}
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Wiedergabe</h2>

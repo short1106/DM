@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useCookieProblem, useDegradedSources, usePlaylists, useSettings } from '../lib/queries';
+import { useWideScreen } from '../lib/useWideScreen';
 import { rememberPath } from '../lib/returnTo';
 import { resumeJam } from '../player/jam';
 import { CookieCheckButton, CookieLoginDialog } from './CookieLogin';
@@ -10,7 +11,8 @@ import { usePlayer } from '../player/store';
 import { useShortcuts } from '../player/useShortcuts';
 import { Cover } from './Cover';
 import { Dialogs, openDialog } from './dialogs';
-import { PlayerBar } from './PlayerBar';
+import { Logo } from './Logo';
+import { PlayerDock, PlayerPanel } from './Player';
 
 const NAVIGATION = [
   { to: '/suche', label: 'Suche', icon: Search },
@@ -27,10 +29,9 @@ function Sidebar() {
       isActive ? 'bg-raised text-chalk' : 'text-mist'
     }`;
   return (
-    <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-panel md:flex">
+    <aside className="hidden w-60 shrink-0 flex-col md:flex">
       <div className="flex items-center gap-3 px-5 py-5">
-        <img src="/icon.svg" alt="" className="h-8 w-8" />
-        <span className="font-display text-xl font-bold">Dulidan Music</span>
+        <Logo className="text-[19px]" />
       </div>
       <nav aria-label="Hauptnavigation" className="space-y-1 px-2">
         {NAVIGATION.map(({ to, label, icon: Icon }) => (
@@ -39,7 +40,7 @@ function Sidebar() {
           </NavLink>
         ))}
       </nav>
-      <div className="mt-5 flex items-center justify-between border-t border-line pl-5 pr-2 pt-3">
+      <div className="mt-5 flex items-center justify-between pl-5 pr-2 pt-3">
         <h2 className="text-sm font-semibold">Deine Playlists</h2>
         <button
           type="button"
@@ -67,9 +68,7 @@ function Header() {
   const name = user?.display_name ?? user?.email ?? 'Konto';
   return (
     <header className="flex items-center justify-between gap-3 px-4 pb-1 pt-3 md:justify-end md:px-8">
-      <span className="flex items-center gap-2 font-display text-lg font-bold md:hidden">
-        <img src="/icon.svg" alt="" className="h-7 w-7" /> Dulidan Music
-      </span>
+      <Logo className="text-base md:hidden" />
       <div className="flex min-w-0 items-center gap-2">
         <span className="hidden truncate text-sm text-mist sm:block">{name}</span>
         <span
@@ -164,7 +163,7 @@ function BottomNavigation() {
   return (
     <nav
       aria-label="Hauptnavigation"
-      className="grid grid-cols-5 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="grid grid-cols-5 bg-ink pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {NAVIGATION.map(({ to, label, icon: Icon }) => (
         <NavLink
@@ -184,8 +183,9 @@ function BottomNavigation() {
 }
 
 export function Layout() {
-  const { signedOut, needsInvite, recovering } = useAuth();
+  const { signedOut, needsInvite } = useAuth();
   const { pathname } = useLocation();
+  const wide = useWideScreen();
   useShortcuts();
 
   useEffect(() => {
@@ -196,8 +196,7 @@ export function Layout() {
       .catch(() => undefined);
   }, [signedOut, needsInvite]);
 
-  if (signedOut || needsInvite || recovering) rememberPath(pathname);
-  if (recovering) return <Navigate to="/login" replace />;
+  if (signedOut || needsInvite) rememberPath(pathname);
   if (signedOut) return <Navigate to="/login" replace />;
   if (needsInvite) return <Navigate to="/einladung" replace />;
   return (
@@ -208,12 +207,13 @@ export function Layout() {
           <CookieBanner />
           <SourceBanner />
           <Header />
-          <main key={pathname} className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-3 md:px-8">
+          <main key={pathname} className="min-h-0 flex-1 overflow-y-auto px-4 pb-14 pt-3 md:px-8">
             <Outlet />
           </main>
         </div>
+        {wide && <PlayerPanel />}
       </div>
-      <PlayerBar />
+      {!wide && <PlayerDock />}
       <BottomNavigation />
       <Dialogs />
     </div>

@@ -54,6 +54,7 @@ class LegacyTokens:
         claims = {
             "sub": user["id"],
             "email": user.get("email"),
+            "is_anonymous": user.get("is_anonymous"),
             "user_metadata": user.get("user_metadata"),
         }
         with self._lock:
@@ -86,6 +87,8 @@ class SupabaseProvider:
 
     def get_current_user(self, request: Request) -> User:
         claims = self._verify(self._read_token(request))
+        if claims.get("is_anonymous"):
+            raise Unauthorized("Bitte melde dich mit einem Konto an.")
         metadata = claims.get("user_metadata") or {}
         email = claims.get("email") or None
         name = metadata.get("full_name") or metadata.get("name") or email

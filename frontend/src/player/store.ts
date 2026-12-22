@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isTokenValid, renewToken } from '../auth/session';
 import { api, streamUrl } from '../lib/api';
 import { keys, queryClient } from '../lib/queries';
 import { toast } from '../lib/toast';
@@ -151,6 +152,21 @@ export const usePlayer = create<PlayerState>((set, get) => {
     });
   };
 
+  const open = (entry: QueueEntry, index: number, position = 0) => {
+    const begin = () => {
+      audio.src = streamUrl(entry.track.id, index, entry.track.audio_source_id);
+      if (position) audio.currentTime = position;
+      start();
+    };
+    // Phones only allow playback right after a tap, so wait for a new token only if there is no way around it.
+    if (isTokenValid()) return begin();
+    void renewToken()
+      .catch(() => null)
+      .then(() => {
+        if (current()?.key === entry.key && get().playing) begin();
+      });
+  };
+
   // --- Jam ---------------------------------------------------------------------------------
   // The server owns the clock. `receivedAt` is when its position was true.
 
@@ -186,9 +202,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     set({ loading: true });
     const resume = () => {
       if (current()?.key !== entry.key || !get().playing) return;
-      audio.src = streamUrl(entry.track.id, index, entry.track.audio_source_id);
-      audio.currentTime = lostAt;
-      start();
+      open(entry, index, lostAt);
     };
     // The first attempt is immediate, because phones suspend a silent page in the background.
     if (attempts++ === 0) resume();
@@ -217,8 +231,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (!isAutomatic) skipped = 0;
     pausedHere = false;
     unlocking = false;
-    audio.src = streamUrl(entry.track.id, index, entry.track.audio_source_id);
-    start();
+    // What played before must not go on while the new title is on its way.
+    if (!isTokenValid()) audio.pause();
+    open(entry, index);
   };
 
   const stop = () => {

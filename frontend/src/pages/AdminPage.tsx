@@ -152,7 +152,6 @@ async function copyInvite(code: string, showLink: (link: string) => void) {
 }
 
 function Invites({ accounts }: { accounts: Account[] | undefined }) {
-  const { user } = useAuth();
   const [link, setLink] = useState<string | null>(null);
   const { data, error, refetch } = useQuery({
     queryKey: adminKeys.invites,
@@ -178,11 +177,6 @@ function Invites({ accounts }: { accounts: Account[] | undefined }) {
         </button>
       }
     >
-      {user?.auth_provider === 'local' && (
-        <p className="mb-3 text-sm text-mist">
-          Einladungen wirken erst, wenn die Anmeldung mit Konten eingeschaltet ist. Im lokalen Modus braucht niemand eine.
-        </p>
-      )}
       {error && <Failure error={error} retry={refetch} />}
       {data?.length === 0 && <Empty title="Keine Einladungen">Jede Einladung lässt genau eine Person herein.</Empty>}
       <ul className={data?.length ? 'divide-y divide-line border-y border-line' : ''}>
@@ -278,8 +272,8 @@ function Accounts({ data, error, retry }: { data: Account[] | undefined; error: 
       {selected && (
         <Dialog title="Nutzer löschen" onClose={() => setSelected(null)}>
           <p>
-            „{nameOf(selected)}“ wird mit allen Playlists und Einstellungen endgültig gelöscht. Für ein neues Konto ist
-            wieder eine Einladung nötig.
+            „{nameOf(selected)}“ wird mit allen Playlists und Einstellungen endgültig von diesem Server gelöscht. Das
+            Dulidan-Konto selbst bleibt bestehen.
           </p>
           <div className="mt-5 flex gap-2">
             <button
@@ -313,9 +307,9 @@ export function AdminPage() {
   if (!isAdmin) return <Empty title="Kein Zugriff">Diese Seite ist Administratoren vorbehalten.</Empty>;
   return (
     <div className="max-w-3xl">
-      <h1 className="mb-6 text-3xl font-bold">Verwaltung</h1>
+      <h1 className="mb-6 page-title">Verwaltung</h1>
       <Statistics />
-      <Invites accounts={accounts.data} />
+      {user.invites_required && <Invites accounts={accounts.data} />}
       <Accounts data={accounts.data} error={accounts.error} retry={accounts.refetch} />
     </div>
   );

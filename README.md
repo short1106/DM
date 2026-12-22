@@ -4,7 +4,7 @@ A self-hosted, private music player for you and a few friends. Search, albums an
 Deezer's public catalogue, the audio from YouTube or SoundCloud through yt-dlp. It runs as a web
 app with a REST API and installs as a PWA on phones.
 
-- Works out of the box: no API key, no account, no cost.
+- Works out of the box: no API key, no cost. Everybody signs in with their Dulidan account.
 - Tracks are matched by ISRC and name, scored, checked and remembered. A wrong match can be
   replaced with one tap.
 - Audio is cached on disk with a size limit, and the next tracks in the queue are loaded ahead.
@@ -25,8 +25,8 @@ any other viewer, while addresses of cloud providers are asked for a sign-in muc
    ```
 
 The first start installs the dependencies and builds the web app, later starts take seconds. The
-browser opens <http://localhost:8080>. There is no login and nothing to set up, search and play right
-away. The address for your phone is printed too, see [On the go](#on-the-go-zugriff-unterwegs).
+browser opens <http://localhost:8080>. Create your account there first: the first one becomes
+the administrator. The address for your phone is printed too, see [On the go](#on-the-go-zugriff-unterwegs).
 
 If the port is taken, choose another one with `make start PORT=9090`. If your Python has another
 name, add `PYTHON=python3`. Data lives in `data/`, `cache/` and `cookies/`.
@@ -60,16 +60,17 @@ database at startup; playlists, favorites and matches are kept.
 | `MAX_CONCURRENT_DOWNLOADS` | `3` | Simultaneous downloads of the whole server |
 | `CACHE_MAX_GB` | `20` | Size limit of the audio cache |
 | `HOST`, `PORT` | `0.0.0.0`, `8080` | Where the app listens. `127.0.0.1` keeps it on this machine |
-| `AUTH_PROVIDER` | `local` | `local` or `supabase` |
-| `INVITES_REQUIRED` | `true` | Whether new accounts need an invite |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | See [Accounts](#accounts-and-invites) |
-| `ADMIN_EMAIL` | | The only address that can become administrator |
-| `PUBLIC_DOMAIN`, `COMPOSE_PROFILES` | | See [Online](#online-without-your-pc) |
+| `AUTH_PROVIDER` | `supabase` | `supabase` with accounts, `local` without any login |
+| `INVITES_REQUIRED` | `false` | Whether new accounts need an invite |
+| `ADMIN_EMAIL` | | Account that becomes the administrator, empty means the first one |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | Another Supabase project, empty means the [Dulidan account](#accounts) |
+| `PUBLIC_DOMAIN`, `COMPOSE_PROFILES` | | See [your own address](#on-a-server-without-your-pc) |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | | Only for the Spotify adapter |
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8080/api/auth/spotify/callback` | Target of the account link |
 
-In local mode there is no login: whoever can open the page can use it and change its settings. By
-default that is everyone in your network, so that your phone can play. Set `HOST=127.0.0.1` in
+Whoever can open the page can create an account and listen. By default that is everyone in your
+network, so that your phone can play. With `AUTH_PROVIDER=local` there is no login at all, and
+everybody can also change the settings. Set `HOST=127.0.0.1` in
 networks you do not trust and on machines with a public address, and never forward the port in your
 router. An older `.env` with `BIND_ADDRESS` keeps working with Compose, `HOST` comes first.
 
@@ -304,52 +305,58 @@ build for `arm64` and `amd64`, Compose picks the right one.
 
    All services have `restart: unless-stopped` and come back after a reboot or crash. Health checks
    are built in, `docker compose ps` shows their state.
-3. Make it reachable [on the go](#on-the-go-zugriff-unterwegs).
+3. Set up [Tailscale](#on-the-go-zugriff-unterwegs) on the device and your phone.
 4. Sign in to YouTube once, see [Cookies](#2-cookies).
 5. Turn on [automatic updates](#automatic-updates).
 
-### Online, without your PC
+### On a server, without your PC
 
-This puts the app on the internet under its own HTTPS address, so that you and your friends can
-use it from anywhere without installing anything else. Everything it takes is free: a server from
-[Oracle's Always Free offer](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm),
-an address from [DuckDNS](https://www.duckdns.org) and accounts from
-[Supabase](https://supabase.com). Any other Ubuntu or Debian server with at least 2 GB of memory and
-a public address works as well.
+For a fresh Debian, Ubuntu or Raspberry Pi OS (64-bit) with at least 2 GB of memory, at home or
+rented. One command installs Docker, the app, automatic updates and
+[Tailscale](#from-anywhere-with-tailscale), for your own devices only:
 
-1. **Server.** Create an instance with Ubuntu and the shape `VM.Standard.A1.Flex` within the limits
-   marked "Always Free-eligible", with a public IPv4 address, and save the SSH key. If the region has
-   no capacity, try again later. Then add two ingress rules to the security list of its network:
-   source `0.0.0.0/0`, TCP, destination ports `80` and `443`.
-2. **Address.** Sign in to DuckDNS and choose a name. Keep the page with the token open.
-3. **Accounts.** In your Supabase project, open Authentication → URL Configuration. Enter
-   `https://<name>.duckdns.org` as the site URL and `https://<name>.duckdns.org/**` as a redirect URL.
-   Note the project URL and the publishable key.
-4. **Installation.** Connect to the server with SSH and run this. It asks for the address, the
-   DuckDNS token, project URL, publishable key and your e-mail address, and sets up the rest:
+```bash
+curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh
+```
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh
-   ```
+It asks you to sign in to Tailscale and prints the HTTPS address at the end. Open it on your phone or
+PC and [install the app](#install-as-an-app). The app listens on the server itself only, nothing is
+open to the internet. Then sign in to YouTube as described under [Cookies](#2-cookies).
 
-5. **You first.** Open the address, create your account and confirm the e-mail. You are the
-   administrator.
-6. **YouTube.** Sign in once as described under [Cookies](#2-cookies). Data centers are asked for it
-   much more often than connections at home, and sometimes blocked altogether.
-7. **Friends.** The e-mail service built into Supabase only writes to members of your Supabase
-   organization. So either enter your own SMTP server there, or switch off "Confirm email" under
-   Authentication → Sign In / Providers → Email. Do that only after step 5. Without SMTP, forgotten
-   passwords have to be reset in the Supabase dashboard. Then send out
-   [invites](#accounts-and-invites).
+To open it to everybody, use this command instead:
 
-Only Caddy listens on the internet, it gets and renews the certificate. Without accounts the backend
-refuses to start with a public address. Supabase pauses free projects after a period without
-activity, they can be resumed in the dashboard. Oracle can reclaim instances that are idle for a
-longer time, so keep a [backup](#good-to-know).
+```bash
+curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh -s -- --public
+```
+
+- It asks for the e-mail of your existing Dulidan account. Only that one becomes the administrator,
+  so no stranger can be faster (`ADMIN_EMAIL`).
+- It asks whether everybody may create an account or only people with an invite (`INVITES_REQUIRED`).
+- [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) publishes the app at
+  `https://<server>.<tailnet>.ts.net`. Visitors need neither Tailscale nor an invitation to it. Its
+  bandwidth is limited, a larger audience needs a domain and a reverse proxy.
+- Both answers are kept in `.env`, running the command again does not ask twice.
+
+**With your own address.** Funnel's bandwidth is meant for a few listeners. For more, or without
+Tailscale, use an address of your own. One from [DuckDNS](https://www.duckdns.org) is free, and so is
+a server from [Oracle](#a-second-instance-on-oracle-cloud-always-free). The server needs a public
+address and open ports 80 and 443:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh -s -- --domain
+```
+
+It asks for the address, once for the DuckDNS token, which it does not store, and then the same
+questions as above. Caddy gets the certificate and renews it. The backend refuses to run under a
+public address without accounts.
+
+Whoever opens the app to the public is responsible for the rights to the music it plays.
+
+A device at home is the better choice: YouTube blocks addresses of data centers much more often.
 
 ### Automatic updates
 
-Every six hours a script on the host looks for a new version of the app and of yt-dlp, builds it and
+Every 15 minutes a script on the host looks for a new version of the app and of yt-dlp, builds it and
 restarts the app. Playback pauses for a few seconds then. If the new version does not start, the
 previous one comes back together with the database from before, and that version is skipped. Installed
 apps on phones and PCs update themselves the next time nothing is playing, so nothing ever has to be
@@ -411,45 +418,25 @@ your user may use it, otherwise it is skipped. Use either Compose or systemd, bo
 
 ## Sharing the server
 
-### Accounts and invites
+### Accounts
 
-With `AUTH_PROVIDER=supabase`, `SUPABASE_URL` and `SUPABASE_ANON_KEY` everybody has an account, and
-new ones need an invite:
+Everybody signs in with a Dulidan account, the same one as in Dulidan Web and the other apps. New
+ones are created at `/registrieren`.
 
-1. Create your own account first. The account with `ADMIN_EMAIL`, or without this setting the first
-   one, becomes the administrator and needs no invite.
-2. Open "Verwaltung" (the shield icon), create an invite and send the copied link.
-3. The other person opens the link, creates an account and confirms the code. Every code works once.
+- **Create yours first.** The first account on a server becomes its administrator and takes over
+  the playlists, favorites and settings from the time without accounts. Do this before anybody else
+  knows the address, or name the account in `ADMIN_EMAIL`.
+- **Everybody has their own** playlists, queue and settings.
+- **Passwords cannot be reset.** Other Dulidan apps encrypt their data with the password, so a reset
+  would make that data unreadable.
+- **Invites are optional.** With `INVITES_REQUIRED=true` a new account can do nothing until it has
+  used a code. Create one under "Verwaltung" (the shield icon) and send the copied link. Every code
+  works once.
+- **Deleting a user** removes their data from this server, not the Dulidan account. Without invites
+  they can come back and start empty.
 
-A signed-in person without an invite can do nothing but enter a code. Deleting a user removes their
-playlists and settings; coming back takes a new invite. The page also shows statistics and the state
-of the sources.
-
-In local mode there is one user, who is the administrator. Invites can be created there but have no
-effect.
-
-The backend checks access tokens with the public keys of the project. Projects that still sign with
-a shared secret work too, it then asks Supabase about each new token.
-
-To keep playlists from the time without accounts, sign in once so that your user exists, stop the
-stack, back up `dulidan.db`, and move the data to your ID (Supabase dashboard → Authentication →
-Users):
-
-```sql
-BEGIN;
-DELETE FROM settings WHERE user_id = '<uuid>';
-DELETE FROM spotify_tokens WHERE user_id = '<uuid>';
-UPDATE playlists SET user_id = '<uuid>' WHERE user_id = 'local';
-UPDATE playlist_items SET user_id = '<uuid>' WHERE user_id = 'local';
-UPDATE queue SET user_id = '<uuid>' WHERE user_id = 'local';
-UPDATE settings SET user_id = '<uuid>' WHERE user_id = 'local';
-UPDATE spotify_tokens SET user_id = '<uuid>' WHERE user_id = 'local';
-UPDATE downloads SET user_id = '<uuid>' WHERE user_id = 'local';
-UPDATE invites SET created_by = '<uuid>' WHERE created_by = 'local';
-COMMIT;
-```
-
-Keep the `local` row in `users`, it is recreated at startup and backs the column default.
+Signing in needs the internet and the Supabase project. Projects on the free plan are paused after a
+period without activity and have to be resumed in the dashboard.
 
 ### Jam: listening together
 
@@ -481,6 +468,24 @@ counted.
   reached, the files not played for the longest time are removed, however old they are.
 - **One process.** Slots, request limits and pauses live in memory, so run a single backend
   container with a single worker. That is plenty for a circle of friends. A restart resets them.
+
+### A second instance on Oracle Cloud Always Free
+
+A small ARM machine from Oracle's
+[Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+offer is enough, all images are available for ARM:
+
+1. Create an instance with the shape `VM.Standard.A1.Flex` and Ubuntu, within the limits marked
+   "Always Free-eligible". If the region has no capacity, try again later.
+2. Connect with SSH and run a command from [On a server](#on-a-server-without-your-pc). Only
+   `--domain` needs open ports: add two ingress rules to the security list of the network, source
+   `0.0.0.0/0`, TCP, destination ports `80` and `443`.
+3. Sign in to [YouTube](#2-cookies). Addresses of data centers are asked for a sign-in much more often
+   than those at home.
+
+The instances are independent: each has its own database, cache and invites. To move, stop the stack
+and copy `dulidan.db` out of the volume `dulidan_data`; the cache fills itself again. Keep a backup
+of that file, because Oracle can reclaim Always Free instances that are idle for a longer time.
 
 ## On the go (Zugriff unterwegs)
 
@@ -518,12 +523,15 @@ should run on one too.
 
 4. Turn Tailscale on on your phone and open the printed address, `https://<server>.<tailnet>.ts.net`.
 
-Use `tailscale serve` and not `tailscale funnel`, which would publish the app on the internet. To link
+Use `tailscale serve` and not `tailscale funnel`, which publishes the app on the internet. If you want
+that, set `ADMIN_EMAIL` first or use [`server.sh --public`](#on-a-server-without-your-pc). To link
 a Spotify account through this address, set `SPOTIFY_REDIRECT_URI` to
 `https://<server>.<tailnet>.ts.net/api/auth/spotify/callback`, add the same URI to the Spotify app
 and restart.
 
 ### Install as an app
+
+"Einstellungen" has a button for it, or the steps where the browser does not allow one:
 
 - **Android (Chrome):** open the HTTPS address, menu ⋮ → "App installieren".
 - **PC and Mac (Chrome, Edge):** open the HTTPS address, or <http://localhost:8080> on the server
@@ -612,3 +620,19 @@ Migrations run automatically at startup.
   never overwrites local changes.
 - **Cookie files are confined** to the `cookies` folder, so the setting cannot reach other files. A
   browser profile can be anywhere, which is another reason why only administrators can set it.
+
+## How the Dulidan account works
+
+All Dulidan apps share one Supabase project and one protocol. It is defined in `supabase/KONTO.md` of
+[Dulidan Web](https://github.com/short1106/dasdfasfasf), `frontend/src/auth/session.ts` follows it.
+
+- **The password stays on the device.** Supabase gets a value derived from it with PBKDF2. Rounds and
+  salt must never change, otherwise nobody can sign in anymore.
+- **No vault keys.** Dulidan Music keeps its data on your own server and does not use the encrypted
+  vault, so it neither derives nor stores those keys. The app name `music` is reserved for it.
+- **The server checks every token** with the public signing keys of the project (ES256 or RS256) from
+  `SUPABASE_URL/auth/v1/.well-known/jwks.json`. It rejects tokens signed with the legacy HS256 secret,
+  so the project has to use asymmetric JWT signing keys.
+- **The app renews its token** before it expires. Signing out ends the session on that device only.
+- **Plain http works.** Browsers hide WebCrypto there, so the derivation falls back to JavaScript.
+- **Isolation rests on the `user_id` filters of the API,** because SQLite has no row level security.

@@ -2,7 +2,7 @@
 # does not start, the previous one comes back.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\update.ps1            update now
-#   powershell -ExecutionPolicy Bypass -File scripts\update.ps1 -Install   update every six hours
+#   powershell -ExecutionPolicy Bypass -File scripts\update.ps1 -Install   update every 15 minutes
 param([switch]$Install)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -47,7 +47,7 @@ if ($Install) {
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument (
         "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`"")
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) `
-        -RepetitionInterval (New-TimeSpan -Hours 6)
+        -RepetitionInterval (New-TimeSpan -Minutes 15)
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
         -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
     Register-ScheduledTask -TaskName 'Dulidan Music Update' -Action $action -Trigger $trigger `

@@ -44,17 +44,6 @@ def health(db: Db) -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/auth/config", tags=["system"])
-def read_auth_config() -> AuthConfigOut:
-    """How to sign in. Open, because nobody is signed in yet when it is needed."""
-    config = get_config()
-    return AuthConfigOut(
-        provider=config.auth_provider,
-        supabase_url=config.supabase_url.rstrip("/"),
-        supabase_key=config.supabase_anon_key,
-    )
-
-
 def _me(user: User, spotify: SpotifyClient) -> MeOut:
     config = get_config()
     return MeOut(
@@ -63,8 +52,20 @@ def _me(user: User, spotify: SpotifyClient) -> MeOut:
         display_name=user.display_name,
         role=user.role,
         auth_provider=config.auth_provider,
+        invites_required=config.auth_provider != "local" and config.invites_required,
         spotify_available=bool(config.spotify_client_id),
         spotify_connected=spotify.is_connected(user.id),
+    )
+
+
+@router.get("/auth/config", tags=["account"])
+def read_auth_config() -> AuthConfigOut:
+    """How to sign in. Public, because it is needed before that."""
+    config = get_config()
+    if config.auth_provider == "local":
+        return AuthConfigOut(provider="local", url="", key="")
+    return AuthConfigOut(
+        provider="supabase", url=config.supabase_url.rstrip("/"), key=config.supabase_anon_key
     )
 
 

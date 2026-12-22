@@ -104,12 +104,20 @@ export interface Settings {
   audio_chain: string;
 }
 
+/** How to sign in, `url` and `key` belong to the Supabase project. */
+export interface AuthConfig {
+  provider: 'local' | 'supabase';
+  url: string;
+  key: string;
+}
+
 export interface Me {
   id: string;
   email: string | null;
   display_name: string | null;
   role: 'user' | 'admin';
   auth_provider: 'local' | 'supabase';
+  invites_required: boolean;
   spotify_available: boolean;
   spotify_connected: boolean;
 }
@@ -176,12 +184,6 @@ export interface Stats {
   download_slots: number;
   sources: Source[];
   heartbeat: Heartbeat | null;
-}
-
-export interface AuthConfig {
-  provider: 'local' | 'supabase';
-  supabase_url: string;
-  supabase_key: string;
 }
 
 export interface JamEntry {

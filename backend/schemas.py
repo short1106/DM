@@ -164,6 +164,8 @@ class MeOut(BaseModel):
     display_name: str | None
     role: Literal["user", "admin"]
     auth_provider: Literal["local", "supabase"]
+    # Whether new accounts have to use an invite.
+    invites_required: bool
     # Whether the server has Spotify credentials, linking an account needs them.
     spotify_available: bool
     spotify_connected: bool
@@ -176,6 +178,14 @@ class FavoritesOut(BaseModel):
 
 class LoginOut(BaseModel):
     authorize_url: str
+
+
+class AuthConfigOut(BaseModel):
+    """What the login page needs. The key is the public one."""
+
+    provider: Literal["local", "supabase"]
+    url: str
+    key: str
 
 
 class RegisterIn(BaseModel):
@@ -343,11 +353,3 @@ class JamOut(BaseModel):
 
 
 # --- Sign-in ----------------------------------------------------------------------------------
-
-
-class AuthConfigOut(BaseModel):
-    """What the web app needs to sign people in. All of it is public."""
-
-    provider: Literal["local", "supabase"]
-    supabase_url: str
-    supabase_key: str

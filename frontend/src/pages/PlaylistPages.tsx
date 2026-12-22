@@ -125,7 +125,7 @@ export function PlaylistsPage() {
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">Playlists</h1>
+        <h1 className="page-title">Playlists</h1>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-primary" onClick={() => openDialog({ kind: 'create' })}>
             <Plus size={18} aria-hidden /> Anlegen

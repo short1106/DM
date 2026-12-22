@@ -1,22 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, errorMessage, INVITE_REQUIRED_EVENT, UNAUTHORIZED_EVENT } from '../lib/api';
 import { keys, queryClient, useMe } from '../lib/queries';
-import { endSession, getToken, hasAccounts, RECOVERY_EVENT, signInWithPassword, startSession } from '../lib/session';
-import type { Me } from '../lib/types';
+import type { AuthConfig, Me } from '../lib/types';
 import { leaveQuietly } from '../player/jam';
 import { usePlayer } from '../player/store';
+import * as session from './session';
 
+/** Without accounts, signing out only closes the app on this device. */
 const SIGNED_OUT_KEY = 'dulidan.auth.signedOut';
 
 interface AuthValue {
   user: Me | undefined;
   signedOut: boolean;
+  /** Whether the server works with accounts, null until it has answered for the first time. */
+  accounts: boolean | null;
+  /** Why the server could not say how to sign in. */
+  configError: string | null;
+  loadConfig: () => void;
   /** Signed in with an identity that has no account here yet. */
   needsInvite: boolean;
-  /** Came back through the link for a forgotten password. */
-  recovering: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  /** Take over a session that exists already, after signing up or choosing a new password. */
+  /** Returns false when the address has to be confirmed by mail first. */
+  signUp: (email: string, password: string, name: string) => Promise<boolean>;
+  /** Opens the app on a server without accounts. */
   enter: () => Promise<void>;
   signOut: () => void;
   register: (code: string) => Promise<void>;
@@ -24,29 +30,35 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<'starting' | 'ready' | string>('starting');
-  const [signedOut, setSignedOut] = useState(false);
-  const [needsInvite, setNeedsInvite] = useState(false);
-  const [recovering, setRecovering] = useState(false);
-  const ready = state === 'ready';
-  const { data: user } = useMe(ready && !signedOut);
+const isSignedOut = (config: AuthConfig | null) =>
+  config?.provider === 'local' ? localStorage.getItem(SIGNED_OUT_KEY) === '1' : !session.hasSession();
 
-  const start = useCallback(() => {
-    setState('starting');
-    startSession()
-      .then(() => {
-        setSignedOut(hasAccounts() ? !getToken() : localStorage.getItem(SIGNED_OUT_KEY) === '1');
-        setState('ready');
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [config, setConfig] = useState(session.storedConfig);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [signedOut, setSignedOut] = useState(() => isSignedOut(config));
+  const [needsInvite, setNeedsInvite] = useState(false);
+  const { data: user } = useMe(!signedOut);
+
+  const loadConfig = useCallback(() => {
+    setConfigError(null);
+    api
+      .get<AuthConfig>('/auth/config')
+      .then((next) => {
+        // A session of another project is worthless here.
+        if (session.storedConfig()?.url !== next.url) session.endSession();
+        session.storeConfig(next);
+        setConfig(next);
+        setSignedOut(isSignedOut(next));
       })
-      .catch((error) => setState(errorMessage(error)));
+      .catch((error) => setConfigError(errorMessage(error)));
   }, []);
-  useEffect(start, [start]);
+  useEffect(loadConfig, [loadConfig]);
 
   const signOut = useCallback(() => {
     leaveQuietly();
     usePlayer.getState().reset();
-    void endSession();
+    session.endSession();
     localStorage.setItem(SIGNED_OUT_KEY, '1');
     setSignedOut(true);
     setNeedsInvite(false);
@@ -55,21 +67,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const enter = useCallback(async () => {
     try {
-      const me = await api.get<Me>('/me');
-      queryClient.setQueryData(keys.me, me);
+      queryClient.setQueryData(keys.me, await api.get<Me>('/me'));
     } catch (error) {
-      // The app then asks for the code.
-      if (!(error instanceof ApiError && error.code === 'invite_required')) throw error;
+      // The layout leads on to the page for the code.
+      if (!(error instanceof ApiError && error.code === 'invite_required')) {
+        session.endSession();
+        throw error;
+      }
     }
     localStorage.removeItem(SIGNED_OUT_KEY);
-    setRecovering(false);
     setSignedOut(false);
   }, []);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      await signInWithPassword(email, password);
+      await session.signInWithPassword(email, password);
       await enter();
+    },
+    [enter],
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string, name: string) => {
+      const ready = await session.signUp(email, password, name);
+      if (ready) await enter();
+      return ready;
     },
     [enter],
   );
@@ -84,40 +106,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const askForInvite = () => setNeedsInvite(true);
-    const recover = () => setRecovering(true);
     window.addEventListener(UNAUTHORIZED_EVENT, signOut);
     window.addEventListener(INVITE_REQUIRED_EVENT, askForInvite);
-    window.addEventListener(RECOVERY_EVENT, recover);
     return () => {
       window.removeEventListener(UNAUTHORIZED_EVENT, signOut);
       window.removeEventListener(INVITE_REQUIRED_EVENT, askForInvite);
-      window.removeEventListener(RECOVERY_EVENT, recover);
     };
   }, [signOut]);
 
+  const accounts = config && config.provider !== 'local';
   const value = useMemo(
-    () => ({ user, signedOut, needsInvite, recovering, signIn, enter, signOut, register }),
-    [user, signedOut, needsInvite, recovering, signIn, enter, signOut, register],
+    () => ({
+      user,
+      signedOut,
+      accounts,
+      configError,
+      loadConfig,
+      needsInvite,
+      signIn,
+      signUp,
+      enter,
+      signOut,
+      register,
+    }),
+    [user, signedOut, accounts, configError, loadConfig, needsInvite, signIn, signUp, enter, signOut, register],
   );
-  if (!ready) {
-    return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-5 text-center">
-        <img src="/icon.svg" alt="" className="h-14 w-14" />
-        {state === 'starting' ? (
-          <p role="status" className="text-mist">
-            Wird geladen …
-          </p>
-        ) : (
-          <>
-            <p role="alert">{state}</p>
-            <button type="button" className="btn" onClick={start}>
-              Erneut versuchen
-            </button>
-          </>
-        )}
-      </main>
-    );
-  }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
