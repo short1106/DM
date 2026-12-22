@@ -58,7 +58,7 @@ export function Toasts() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-3 bottom-40 z-50 flex flex-col items-center gap-2 md:bottom-28"
+      className="pointer-events-none fixed inset-x-3 bottom-52 z-50 flex flex-col items-center gap-2 md:bottom-36 lg:bottom-6"
     >
       {toasts.map((toast) => (
         <p

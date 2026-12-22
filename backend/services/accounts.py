@@ -9,8 +9,21 @@ from sqlalchemy.orm import Session
 from backend.auth.base import User
 from backend.db import session_scope
 from backend.errors import Invalid
-from backend.models import LOCAL_USER_ID, Invite, utcnow
+from backend.models import (
+    LOCAL_USER_ID,
+    Download,
+    Invite,
+    Playlist,
+    PlaylistItem,
+    QueueItem,
+    Setting,
+    SpotifyToken,
+    utcnow,
+)
 from backend.models import User as UserRow
+
+# Everything a user can own.
+_OWNED = (Playlist, PlaylistItem, QueueItem, Setting, SpotifyToken, Download, Invite)
 
 # Serializes sign-ups, so that exactly one user can be the first.
 _lock = threading.Lock()
@@ -39,11 +52,19 @@ def _create(db: Session, identity: User, role: str) -> UserRow:
     return row
 
 
+def _adopt_local_data(db: Session, user_id: str) -> None:
+    """Playlists and settings from the time without accounts go to the first one."""
+    for model in _OWNED:
+        owner = model.__table__.c.user_id
+        db.execute(update(model.__table__).where(owner == LOCAL_USER_ID).values({owner: user_id}))
+
+
 def load_account(identity: User, invites_required: bool) -> User:
     """Look up a verified identity.
 
-    The first account ever becomes the administrator. Everybody after that needs an invite and
-    comes back with `registered=False` until they have used one.
+    The first account ever becomes the administrator and takes over what the local user had. With
+    `invites_required`, everybody after that comes back with `registered=False` until they have
+    used an invite.
     """
     with session_scope() as db:
         row = db.get(UserRow, identity.id)
@@ -58,7 +79,10 @@ def load_account(identity: User, invites_required: bool) -> User:
         others = select(func.count()).select_from(UserRow).where(UserRow.id != LOCAL_USER_ID)
         first = not db.scalar(others)
         if first or not invites_required:
-            return _as_user(_create(db, identity, "admin" if first else "user"))
+            row = _create(db, identity, "admin" if first else "user")
+            if first:
+                _adopt_local_data(db, row.id)
+            return _as_user(row)
     return identity
 
 

@@ -4,7 +4,7 @@ A self-hosted, private music player for you and a few friends. Search, albums an
 Deezer's public catalogue, the audio from YouTube or SoundCloud through yt-dlp. It runs as a web
 app with a REST API and installs as a PWA on phones.
 
-- Works out of the box: no API key, no account, no cost.
+- Works out of the box: no API key, no cost. Everybody signs in with their Dulidan account.
 - Tracks are matched by ISRC and name, scored, checked and remembered. A wrong match can be
   replaced with one tap.
 - Audio is cached on disk with a size limit, and the next tracks in the queue are loaded ahead.
@@ -24,8 +24,8 @@ any other viewer, while addresses of cloud providers are asked for a sign-in muc
    ```
 
 The first start installs the dependencies and builds the web app, later starts take seconds. The
-browser opens <http://localhost:8080>. There is no login and nothing to set up, search and play right
-away. The address for your phone is printed too, see [On the go](#on-the-go-zugriff-unterwegs).
+browser opens <http://localhost:8080>. Create your account there first: the first one becomes
+the administrator. The address for your phone is printed too, see [On the go](#on-the-go-zugriff-unterwegs).
 
 If the port is taken, choose another one with `make start PORT=9090`. If your Python has another
 name, add `PYTHON=python3`. Data lives in `data/`, `cache/` and `cookies/`.
@@ -59,14 +59,15 @@ database at startup; playlists, favorites and matches are kept.
 | `MAX_CONCURRENT_DOWNLOADS` | `3` | Simultaneous downloads of the whole server |
 | `CACHE_MAX_GB` | `20` | Size limit of the audio cache |
 | `HOST`, `PORT` | `0.0.0.0`, `8080` | Where the app listens. `127.0.0.1` keeps it on this machine |
-| `AUTH_PROVIDER` | `local` | `local` or `supabase` |
-| `INVITES_REQUIRED` | `true` | Whether new accounts need an invite |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | See the roadmap below |
+| `AUTH_PROVIDER` | `supabase` | `supabase` with accounts, `local` without any login |
+| `INVITES_REQUIRED` | `false` | Whether new accounts need an invite |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | Another Supabase project, empty means the [Dulidan account](#accounts) |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | | Only for the Spotify adapter |
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8080/api/auth/spotify/callback` | Target of the account link |
 
-In local mode there is no login: whoever can open the page can use it and change its settings. By
-default that is everyone in your network, so that your phone can play. Set `HOST=127.0.0.1` in
+Whoever can open the page can create an account and listen. By default that is everyone in your
+network, so that your phone can play. With `AUTH_PROVIDER=local` there is no login at all, and
+everybody can also change the settings. Set `HOST=127.0.0.1` in
 networks you do not trust and on machines with a public address, and never forward the port in your
 router. An older `.env` with `BIND_ADDRESS` keeps working with Compose, `HOST` comes first.
 
@@ -380,21 +381,25 @@ your user may use it, otherwise it is skipped. Use either Compose or systemd, bo
 
 ## Sharing the server
 
-### Accounts and invites
+### Accounts
 
-With `AUTH_PROVIDER=supabase` everybody has an account, and new ones need an invite:
+Everybody signs in with a Dulidan account, the same one as in Dulidan Web and the other apps. New
+ones are created at `/registrieren`.
 
-1. Sign in first yourself. The first account becomes the administrator and needs no invite, so do
-   this before anybody else knows the address.
-2. Open "Verwaltung" (the shield icon), create an invite and send the copied link.
-3. The other person opens the link, signs in and confirms the code. Every code works once.
+- **Create yours first.** The first account on a server becomes its administrator and takes over
+  the playlists, favorites and settings from the time without accounts. Do this before anybody else
+  knows the address.
+- **Everybody has their own** playlists, queue and settings.
+- **Passwords cannot be reset.** Other Dulidan apps encrypt their data with the password, so a reset
+  would make that data unreadable.
+- **Invites are optional.** With `INVITES_REQUIRED=true` a new account can do nothing until it has
+  used a code. Create one under "Verwaltung" (the shield icon) and send the copied link. Every code
+  works once.
+- **Deleting a user** removes their data from this server, not the Dulidan account. Without invites
+  they can come back and start empty.
 
-A signed-in person without an invite can do nothing but enter a code. Deleting a user removes their
-playlists and settings; coming back takes a new invite. The page also shows statistics and the state
-of the sources.
-
-In local mode there is one user, who is the administrator. Invites can be created there but have no
-effect.
+Signing in needs the internet and the Supabase project. Projects on the free plan are paused after a
+period without activity and have to be resumed in the dashboard.
 
 ### Limits with several users
 
@@ -564,48 +569,18 @@ Migrations run automatically at startup.
 - **Cookie files are confined** to the `cookies` folder, so the setting cannot reach other files. A
   browser profile can be anywhere, which is another reason why only administrators can set it.
 
-## Roadmap: Supabase Auth
+## How the Dulidan account works
 
-The backend is ready: `SupabaseProvider` verifies access tokens, invites control who gets an
-account, and every query is filtered by `user_id`. The steps for the switch:
+All Dulidan apps share one Supabase project and one protocol. It is defined in `supabase/KONTO.md` of
+[Dulidan Web](https://github.com/short1106/dasdfasfasf), `frontend/src/auth/session.ts` follows it.
 
-1. **Signing keys (JWKS instead of a shared secret).** In the Supabase dashboard, move the project
-   to asymmetric JWT signing keys (ES256 or RS256). The backend only fetches public keys from
-   `SUPABASE_URL/auth/v1/.well-known/jwks.json`. Tokens signed with the legacy HS256 secret are
-   rejected on purpose.
-2. **Client login.** Install `@supabase/supabase-js`, create a client from the project URL and anon
-   key, and replace the marked spot in `frontend/src/auth/AuthContext.tsx` with
-   `supabase.auth.signInWithPassword()`. Store `session.access_token` in `localStorage` under
-   `dulidan.auth.token`. The API client and stream URLs pick it up from there.
-3. **Token refresh.** Access tokens expire after about an hour. Subscribe to
-   `supabase.auth.onAuthStateChange` and write the new token on `TOKEN_REFRESHED`. The player builds
-   the stream URL when a track starts, so also reload the current source at its position if a seek
-   fails after a refresh.
-4. **Switch.** Set `AUTH_PROVIDER=supabase` and `SUPABASE_URL` in `.env` and restart. Then
-   sign in yourself before sharing the address, the first account becomes the administrator. Projects
-   on Supabase's free plan are paused after a period without activity and have to be resumed in the
-   dashboard.
-5. **Backfill `local`.** Sign in once so that your user row exists, stop the stack, back up
-   `dulidan.db`, then move the existing data to your real ID (Supabase dashboard →
-   Authentication → Users):
-
-   ```sql
-   BEGIN;
-   DELETE FROM settings WHERE user_id = '<uuid>';
-   DELETE FROM spotify_tokens WHERE user_id = '<uuid>';
-   UPDATE playlists SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE playlist_items SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE queue SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE settings SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE spotify_tokens SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE downloads SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE invites SET created_by = '<uuid>' WHERE created_by = 'local';
-   COMMIT;
-   ```
-
-   Keep the `local` row in `users`, it is recreated at startup and backs the column default.
-6. **Row Level Security.** SQLite has none, so isolation rests on the `user_id` filters in the API.
-   If the data moves to Supabase Postgres, enable RLS on every table with a `user_id` and use a
-   policy such as `USING (user_id = auth.uid()::text)`. The API must then connect with the user's
-   token, since the service role bypasses RLS. `tracks` stays readable for all signed-in users and
-   writable for the API only.
+- **The password stays on the device.** Supabase gets a value derived from it with PBKDF2. Rounds and
+  salt must never change, otherwise nobody can sign in anymore.
+- **No vault keys.** Dulidan Music keeps its data on your own server and does not use the encrypted
+  vault, so it neither derives nor stores those keys. The app name `music` is reserved for it.
+- **The server checks every token** with the public signing keys of the project (ES256 or RS256) from
+  `SUPABASE_URL/auth/v1/.well-known/jwks.json`. It rejects tokens signed with the legacy HS256 secret,
+  so the project has to use asymmetric JWT signing keys.
+- **The app renews its token** before it expires. Signing out ends the session on that device only.
+- **Plain http works.** Browsers hide WebCrypto there, so the derivation falls back to JavaScript.
+- **Isolation rests on the `user_id` filters of the API,** because SQLite has no row level security.

@@ -18,22 +18,25 @@
     @apply outline outline-2 outline-offset-2 outline-accent;
   }
   dialog::backdrop {
-    background: rgb(5 10 12 / 0.7);
+    background: rgb(8 5 14 / 0.75);
   }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-semibold transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-primary {
-    @apply border-accent bg-accent text-ink hover:bg-[#ffc266];
+    @apply border-accent bg-accent text-ink hover:border-glow hover:bg-glow;
   }
   .icon-btn {
-    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-raised hover:text-chalk disabled:pointer-events-none disabled:opacity-40;
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-mist transition-colors hover:bg-raised hover:text-chalk disabled:pointer-events-none disabled:opacity-40;
   }
   .field {
     @apply min-h-11 w-full rounded-lg border border-line bg-ink px-3 text-base text-chalk placeholder:text-mist/70 focus:border-accent focus:outline-none;
+  }
+  .page-title {
+    @apply break-words text-4xl font-extrabold leading-none tracking-tight sm:text-5xl;
   }
   .skeleton {
     @apply animate-pulse rounded bg-raised motion-reduce:animate-none;
@@ -49,35 +52,60 @@
 .slider {
   --fill: 0%;
   appearance: none;
-  height: 20px;
+  height: 28px;
   width: 100%;
   background: transparent;
   cursor: pointer;
 }
 .slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, #ffb13d var(--fill), #29404a var(--fill));
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #f6f3fa var(--fill), rgb(255 255 255 / 0.22) var(--fill));
 }
 .slider::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, #ffb13d var(--fill), #29404a var(--fill));
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #f6f3fa var(--fill), rgb(255 255 255 / 0.22) var(--fill));
 }
 .slider::-webkit-slider-thumb {
   appearance: none;
   height: 14px;
   width: 14px;
-  margin-top: -5px;
+  margin-top: -4px;
   border-radius: 50%;
-  background: #eef3f1;
+  background: #f6f3fa;
 }
 .slider::-moz-range-thumb {
   height: 14px;
   width: 14px;
   border: 0;
   border-radius: 50%;
-  background: #eef3f1;
+  background: #f6f3fa;
+}
+
+/* Grooves of the record, the paused state keeps its angle. */
+.vinyl {
+  background: repeating-radial-gradient(circle, #120d19 0 3px, #3a3047 3px 4px);
+  animation: vinyl 8s linear infinite;
+}
+.vinyl[data-paused='true'] {
+  animation-play-state: paused;
+}
+/* Light stays in place while the record turns below it. */
+.vinyl-shine {
+  background: conic-gradient(
+    from 20deg,
+    transparent 0deg,
+    rgb(255 255 255 / 0.16) 25deg,
+    transparent 50deg 180deg,
+    rgb(255 255 255 / 0.16) 205deg,
+    transparent 230deg
+  );
+}
+@keyframes vinyl {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .bars span {
@@ -102,7 +130,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bars span {
+  .bars span,
+  .vinyl {
     animation: none;
   }
 }

@@ -4,8 +4,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# The project behind the Dulidan account, shared by all Dulidan apps. Both values are public.
+DULIDAN_SUPABASE_URL = "https://oltvnlvyfhhlfoiytgoa.supabase.co"
+DULIDAN_SUPABASE_KEY = "sb_publishable_PJFNgkv5DSSUpgxoOMMJ_A_pWm2YmrP"
 
 
 def split_names(value: str) -> list[str]:
@@ -43,17 +47,25 @@ class Config(BaseSettings):
     cache_dir: Path = Path("./cache")
     cookies_dir: Path = Path("./cookies")
 
-    auth_provider: Literal["local", "supabase"] = "local"
+    auth_provider: Literal["local", "supabase"] = "supabase"
+    # Empty means the Dulidan account.
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_jwks_url: str = ""
-    invites_required: bool = True
+    invites_required: bool = False
 
     @field_validator("web_dir", mode="before")
     @classmethod
     def _no_web_dir(cls, value: object) -> object:
         """An empty path would mean the working directory, with database and cookies in it."""
         return value or None
+
+    @model_validator(mode="after")
+    def _dulidan_account(self) -> "Config":
+        if not self.supabase_url:
+            self.supabase_url = DULIDAN_SUPABASE_URL
+            self.supabase_anon_key = DULIDAN_SUPABASE_KEY
+        return self
 
     @property
     def metadata_fallback_list(self) -> list[str]:

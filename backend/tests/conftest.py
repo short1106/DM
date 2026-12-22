@@ -29,6 +29,7 @@ def environment(tmp_path, monkeypatch):
     monkeypatch.setenv("METADATA_PROVIDER", "spotify")
     monkeypatch.setenv("METADATA_FALLBACK", "")
     monkeypatch.setenv("AUDIO_CHAIN", "youtube")
+    monkeypatch.setenv("AUTH_PROVIDER", "local")
     monkeypatch.setenv("INVITES_REQUIRED", "false")
     ratelimit.limiter.reset()
     caches = (

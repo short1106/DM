@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { Logo } from '../components/Logo';
 
 const PENDING_KEY = 'dulidan.invite';
 
@@ -31,8 +32,8 @@ export function InvitePage() {
           submit.mutate();
         }}
       >
-        <img src="/icon.svg" alt="" className="mb-5 h-14 w-14" />
-        <h1 className="text-3xl font-bold">Einladung einlösen</h1>
+        <Logo className="mb-8 text-2xl" />
+        <h1 className="page-title">Einladung einlösen</h1>
         <p className="mb-6 mt-1 text-mist">
           Dulidan Music ist privat. Den Code bekommst du von der Person, die den Server betreibt.
         </p>
