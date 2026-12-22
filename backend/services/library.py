@@ -13,10 +13,18 @@ from backend.errors import Invalid, NotFound
 from backend.metadata import Catalog, TrackMeta
 from backend.models import Setting, Track, User
 
-SETTING_KEYS = ("cookies_path", "proxy", "prefetch_count", "audio_format", "audio_chain")
+SETTING_KEYS = (
+    "cookies_browser",
+    "cookies_path",
+    "proxy",
+    "prefetch_count",
+    "audio_format",
+    "audio_chain",
+)
 # These decide what the server connects to and with whose account, so only admins set them.
-NETWORK_KEYS = ("cookies_path", "proxy")
-AUDIO_SOURCES = ("youtube", "soundcloud")
+NETWORK_KEYS = ("cookies_browser", "cookies_path", "proxy")
+BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "whale", "safari")
+AUDIO_SOURCES = ("youtube", "soundcloud", "deezer_preview")
 AUDIO_FORMATS = ("auto", "opus", "aac")
 MAX_PREFETCH = 10
 _PROXY_SCHEMES = {"http", "https", "socks4", "socks5", "socks5h"}
@@ -97,6 +105,7 @@ def get_track_by_any_id(db: Session, catalog: Catalog, ref: str) -> Track:
 
 def default_settings() -> dict[str, str]:
     return {
+        "cookies_browser": "",
         "cookies_path": "",
         "proxy": "",
         "prefetch_count": "2",
@@ -120,7 +129,7 @@ def read_network_settings(db: Session) -> dict[str, str]:
         .order_by(User.created_at.desc(), User.id)
     )
     # Later rows win, so the longest-standing admin has the final say.
-    return dict.fromkeys(NETWORK_KEYS, "") | {key: value for key, value in rows}
+    return {"cookies_path": "", "proxy": ""} | {key: value for key, value in rows}
 
 
 def write_setting(db: Session, user_id: str, key: str, value: str) -> None:
@@ -140,7 +149,19 @@ def resolve_cookies_path(value: str) -> Path:
     return path
 
 
+def split_browser(value: str) -> tuple[str, str | None]:
+    """Take `BROWSER` or `BROWSER:PROFILE` apart. The profile is a name or a directory."""
+    browser, _, profile = value.partition(":")
+    return browser.strip().lower(), profile.strip() or None
+
+
 def validate_settings(values: dict[str, str]) -> None:
+    if value := values.get("cookies_browser"):
+        browser, profile = split_browser(value)
+        if browser not in BROWSERS:
+            raise Invalid(f"Mögliche Browser sind: {', '.join(BROWSERS)}.")
+        if profile and "/" in profile and not Path(profile).is_dir():
+            raise Invalid(f"Der Profilordner {profile} wurde auf dem Server nicht gefunden.")
     if cookies := values.get("cookies_path"):
         path = resolve_cookies_path(cookies)
         if not path.is_file():

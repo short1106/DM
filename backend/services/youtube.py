@@ -3,25 +3,36 @@
 Covers YouTube and SoundCloud, which only differ in search prefix and URL.
 """
 
+import logging
 import re
 import shutil
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from yt_dlp import YoutubeDL
+from yt_dlp.cookies import CookieLoadError
+from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
-from backend.errors import AppError, DownloadFailed, Invalid, UpstreamError
-from backend.services.library import resolve_cookies_path
+from backend.config import get_config
+from backend.errors import AppError, BotCheck, DownloadFailed, Invalid, UpstreamError
+from backend.services.library import resolve_cookies_path, split_browser
+
+log = logging.getLogger(__name__)
+
+# `default` follows yt-dlp's own choice, `web_safari` still answers when that one is refused.
+PLAYER_CLIENTS = ["default", "web_safari"]
 
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 SOUND_ID = re.compile(r"^[0-9]{1,20}$")
 _BLOCKED = re.compile(r"HTTP Error 403|HTTP Error 429|not a bot|Sign in to confirm", re.IGNORECASE)
+_BOT_CHECK = re.compile(r"not a bot", re.IGNORECASE)
 _OFFLINE = re.compile(
     r"HTTP Error 5\d\d|timed? ?out|Failed to resolve|Unable to connect|Connection (?:refused|reset)"
     r"|Name or service not known|Unable to download (?:API page|webpage)|Tunnel connection failed",
@@ -38,6 +49,16 @@ _GONE = re.compile(
 class NetworkSettings:
     cookies_path: str = ""
     proxy: str = ""
+    # `BROWSER[:PROFILE]`, preferred over the file because a browser keeps its cookies fresh.
+    cookies_browser: str = ""
+
+    @property
+    def has_cookies(self) -> bool:
+        return bool(self.cookies_path or self.cookies_browser)
+
+    def for_attempt(self, refresh: bool) -> "NetworkSettings":
+        """A blocked request is repeated with the file, if there is one besides the browser."""
+        return replace(self, cookies_browser="") if refresh and self.cookies_path else self
 
 
 @dataclass(frozen=True)
@@ -53,8 +74,38 @@ class Video:
         return f"https://i.ytimg.com/vi/{self.id}/mqdefault.jpg"
 
 
+class TokenService:
+    """Remembers that the PO token service fails.
+
+    yt-dlp asks it once per format, and each failed attempt takes about ten seconds. Without a
+    pause, a broken service would hold up every download for minutes.
+    """
+
+    PAUSE_SECONDS = 600
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.error: str | None = None
+        self._failed_at = 0.0
+
+    def record_failure(self, message: str) -> None:
+        self.error, self._failed_at = message, time.monotonic()
+
+    @property
+    def paused(self) -> bool:
+        return self.error is not None and (time.monotonic() - self._failed_at < self.PAUSE_SECONDS)
+
+
+token_service = TokenService()
+
+
 class _Logger:
     """Drops all output. yt-dlp logs every step, which makes this the place to stop it."""
+
+    # The arguments of the running session, which yt-dlp reads again for each token.
+    youtube_args: dict[str, list[str]]
 
     def __init__(self, cancelled: threading.Event | None) -> None:
         self._cancelled = cancelled
@@ -63,8 +114,18 @@ class _Logger:
         if self._cancelled and self._cancelled.is_set():
             raise DownloadCancelled
 
-    def warning(self, message: str) -> None: ...
+    def warning(self, message: str) -> None:
+        if "Error fetching PO Token" in message:
+            log.warning("yt-dlp: %s", clean_message(message))
+            token_service.record_failure(clean_message(message))
+            self.youtube_args["fetch_pot"] = ["never"]
+
     def error(self, message: str) -> None: ...
+
+
+def clean_message(error: BaseException | str) -> str:
+    """yt-dlp's own words, without terminal colors."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", str(error)).strip().removeprefix("ERROR:").strip()
 
 
 def check_video_id(video_id: str) -> str:
@@ -83,17 +144,24 @@ def watch_url(video_id: str) -> str:
     return f"https://www.youtube.com/watch?v={video_id}"
 
 
+def _browser_cookies(network: NetworkSettings) -> dict[str, Any]:
+    browser, profile = split_browser(network.cookies_browser)
+    return {"cookiesfrombrowser": (browser, profile, None, None)}
+
+
 @contextmanager
 def _session(
     network: NetworkSettings, cancelled: threading.Event | None = None, **options: Any
 ) -> Iterator[YoutubeDL]:
-    """A yt-dlp instance working on a private copy of the cookie file.
+    """A yt-dlp instance with the cookies of the browser profile or, failing that, of the file.
 
-    yt-dlp writes its cookie jar back on exit. The copy keeps the user's export untouched and
-    lets several downloads run at once. It is re-read each time, so replacing the file on disk
-    takes effect immediately.
+    Both are read again each time. yt-dlp writes its cookie jar back on exit, so it works on a
+    copy of the file. That keeps the export untouched and lets several downloads run at once.
     """
     logger = _Logger(cancelled)
+    logger.youtube_args = {"player_client": PLAYER_CLIENTS}
+    if token_service.paused:
+        logger.youtube_args["fetch_pot"] = ["never"]
     params: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
@@ -104,12 +172,31 @@ def _session(
         "retries": 3,
         "fragment_retries": 3,
         "noplaylist": True,
+        "extractor_args": {
+            "youtube": logger.youtube_args,
+            "youtubepot-bgutilhttp": {"base_url": [get_config().youtube_pot_url]},
+        },
         **options,
     }
     if network.proxy:
         params["proxy"] = network.proxy
     with tempfile.TemporaryDirectory(prefix="dulidan-") as workdir:
-        if network.cookies_path:
+        if network.cookies_browser:
+            try:
+                with YoutubeDL(params | _browser_cookies(network)) as ydl:
+                    # Reads the profile now, so that a failure does not surface halfway.
+                    ydl.cookiejar  # noqa: B018
+            except (CookieLoadError, DownloadError) as error:
+                reason = clean_message(error)
+                log.warning("yt-dlp: %s", reason)
+                if not network.cookies_path:
+                    raise Invalid(
+                        f"Die Cookies des Browser-Profils sind nicht lesbar: {reason}"
+                    ) from error
+                network = replace(network, cookies_browser="")
+        if network.cookies_browser:
+            params |= _browser_cookies(network)
+        elif network.cookies_path:
             source = resolve_cookies_path(network.cookies_path)
             if not source.is_file():
                 raise Invalid("Die eingestellte Cookie-Datei existiert nicht mehr.")
@@ -134,9 +221,13 @@ def _with_retry[T](
             return operation(refresh)
         except DownloadError as error:
             message = str(error)
+            log.warning("yt-dlp: %s", clean_message(error))
             if _BLOCKED.search(message):
                 if not refresh:
                     continue
+                if label == "YouTube" and _BOT_CHECK.search(message):
+                    code = "cookies_expired" if network.has_cookies else "cookies_missing"
+                    raise BotCheck(code, outage=outage) from error
                 advice = (
                     "Hinterlege in den Einstellungen eine aktuelle cookies.txt oder einen Proxy."
                     if label == "YouTube"
@@ -151,8 +242,7 @@ def _with_retry[T](
                 ) from error
             if _OFFLINE.search(message):
                 raise error_type(f"{label} ist gerade nicht erreichbar.", outage=outage) from error
-            detail = re.sub(r"\x1b\[[0-9;]*m|^ERROR:\s*", "", message).strip()[:200]
-            raise error_type(f"{label}-Fehler: {detail}") from error
+            raise error_type(f"{label}-Fehler: {clean_message(error)[:200]}") from error
     raise AssertionError("unreachable")
 
 
@@ -160,7 +250,7 @@ def _search(
     prefix: str, query: str, limit: int, network: NetworkSettings, label: str, valid: re.Pattern
 ) -> list[Video]:
     def run(refresh: bool) -> dict[str, Any]:
-        with _session(network, extract_flat=True, skip_download=True) as ydl:
+        with _session(network.for_attempt(refresh), extract_flat=True, skip_download=True) as ydl:
             if refresh:
                 ydl.cache.remove()
             return ydl.extract_info(f"{prefix}{limit}:{query}", download=False)
@@ -201,7 +291,7 @@ def _download(
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir(parents=True)
         options = {"format": format_selector, "outtmpl": str(directory / "source.%(ext)s")}
-        with _session(network, cancelled, **options) as ydl:
+        with _session(network.for_attempt(refresh), cancelled, **options) as ydl:
             if refresh:
                 ydl.cache.remove()
             ydl.extract_info(url(), download=True)
@@ -209,6 +299,59 @@ def _download(
         if len(files) != 1:
             raise DownloadFailed(f"Der Download von {label} ist unvollständig.")
         return files[0]
+
+    return _with_retry(run, DownloadFailed, network, label)
+
+
+def sample(
+    url: Callable[[], str],
+    format_selector: str,
+    network: NetworkSettings,
+    label: str,
+    limit: int,
+    statuses: list[int],
+    cancelled: threading.Event,
+) -> int:
+    """Load the beginning of a recording and return how many bytes arrived.
+
+    This takes the same way as a real download and stops it after `limit` bytes. The HTTP status
+    of every answer is added to `statuses`.
+    """
+
+    def run(refresh: bool) -> int:
+        loaded = 0
+
+        def stop_when_enough(progress: dict[str, Any]) -> None:
+            nonlocal loaded
+            loaded = max(loaded, progress.get("downloaded_bytes") or 0)
+            if loaded >= limit or cancelled.is_set():
+                raise DownloadCancelled
+
+        with tempfile.TemporaryDirectory(prefix="dulidan-") as directory:
+            options = {"format": format_selector, "outtmpl": f"{directory}/sample.%(ext)s"}
+            hooks = {"progress_hooks": [stop_when_enough]}
+            with _session(network.for_attempt(refresh), cancelled, **options, **hooks) as ydl:
+                if refresh:
+                    ydl.cache.remove()
+                request = ydl.urlopen
+
+                def recorded(*args: Any) -> Any:
+                    target = args[0] if isinstance(args[0], str) else args[0].url
+                    if target.startswith(get_config().youtube_pot_url):
+                        # Its answers would pass for those of YouTube.
+                        return request(*args)
+                    try:
+                        response = request(*args)
+                    except HTTPError as error:
+                        statuses.append(error.status)
+                        raise
+                    statuses.append(response.status)
+                    return response
+
+                ydl.urlopen = recorded
+                with suppress(DownloadCancelled):
+                    ydl.extract_info(url(), download=True)
+        return loaded
 
     return _with_retry(run, DownloadFailed, network, label)
 

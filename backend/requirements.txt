@@ -10,3 +10,5 @@ pydantic-settings==2.16.4
 # The "default" extra ships the challenge solver scripts, deno is the runtime for them.
 yt-dlp[default]>=2026.12.12
 deno>=2.3.0
+# Must have the same version as the service image in docker-compose.yml and Makefile.
+bgutil-ytdlp-pot-provider==2.0.2

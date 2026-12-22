@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from backend.auth import get_auth_provider
 from backend.db import run_migrations
 from backend.errors import AppError
-from backend.routers import account, admin, catalog, playback, playlists
+from backend.routers import account, admin, catalog, diagnostics, playback, playlists
 from backend.services.accounts import ensure_local_user
 from backend.services.audio import close_audio, get_audio
 
@@ -39,7 +39,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
-for module in (account, admin, catalog, playlists, playback):
+for module in (account, admin, diagnostics, catalog, playlists, playback):
     app.include_router(module.router)
 
 

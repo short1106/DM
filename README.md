@@ -10,7 +10,30 @@ app with a REST API and installs as a PWA on phones.
 - Audio is cached on disk with a size limit, and the next tracks in the queue are loaded ahead.
 - Several people can share a server, each with their own playlists, queue and settings.
 
-## Setup
+## Running it at home
+
+This is the recommended way. YouTube judges visitors by their address: a home connection looks like
+any other viewer, while addresses of cloud providers are asked for a sign-in much more often.
+
+1. Install Python 3.12 or newer, Node.js 20 or newer and ffmpeg. With Docker running, the
+   [PO token service](#po-tokens) is started as well.
+2. Clone this repository and run this in its folder:
+
+   ```bash
+   make dev
+   ```
+
+The first start installs the dependencies into `.venv` and `frontend/node_modules`. Every start then
+updates the database, runs backend and web app, and opens <http://localhost:5173>. There is no login
+and nothing to set up, search and play right away. If your Python has another name, use
+`make dev PYTHON=python3`. Data lives in `data/`, `cache/` and `cookies/`.
+
+To check whether audio really arrives, open
+<http://localhost:5173/api/diagnostics/audio>, see [Diagnosis](#diagnosis).
+
+## Running it with Docker Compose
+
+The alternative for a machine that stays on, see [Permanent operation](#permanent-operation-dauerbetrieb).
 
 1. Install [Docker](https://docs.docker.com/get-docker/) with Compose and clone this repository.
 2. Start everything: `docker compose up -d --build`
@@ -26,7 +49,9 @@ database at startup; playlists, favorites and matches are kept.
 | --- | --- | --- |
 | `METADATA_PROVIDER` | `deezer` | Catalogue: `deezer`, `itunes` or `spotify` |
 | `METADATA_FALLBACK` | `itunes` | Catalogues to ask next, comma separated, may be empty |
-| `AUDIO_CHAIN` | `youtube,soundcloud` | Audio sources in the order they are tried |
+| `AUDIO_CHAIN` | `youtube,soundcloud,deezer_preview` | Audio sources in the order they are tried |
+| `YOUTUBE_POT_URL` | `http://127.0.0.1:4416` | PO token service, set by Compose itself |
+| `FIREFOX_PROFILE` | | Compose only: Firefox profile to mount as `/browser` |
 | `MAX_CONCURRENT_DOWNLOADS` | `3` | Simultaneous downloads of the whole server |
 | `CACHE_MAX_GB` | `20` | Size limit of the audio cache |
 | `PORT`, `BIND_ADDRESS` | `8080`, `127.0.0.1` | Where the web app listens |
@@ -62,6 +87,11 @@ passes these checks:
 - the uploader is the artist or an official channel (known from the search result, so an unsuitable
   upload is not even downloaded).
 
+The last entry, `deezer_preview`, is exempt from the checks. It is the public 30 second excerpt and
+only the floor of the chain. The track then carries the mark "30 s" and the player says why the full
+version is missing, naming YouTube if that is where it failed. A preview is never remembered as the
+match: ten minutes later, or right after a change of the cookies, the full sources are asked again.
+
 If no source delivers, the track is marked as failed together with the last source and its reason,
 and a version can be picked by hand in the player. Users can choose their own order under
 "Einstellungen".
@@ -86,29 +116,145 @@ The adapter is there for importing playlists from a Spotify account. To use it:
 `METADATA_PROVIDER=spotify` also moves search there. Spotify returns playlist contents only to the
 owner and collaborators of a playlist, and search pages hold ten results.
 
-## When YouTube blocks downloads
+## Keeping YouTube working
 
-The player then says that YouTube blocks the request. First update yt-dlp, which fixes most
-problems:
+YouTube carries most of the playback. Four things keep it going, in this order of effect.
+
+### 1. A current yt-dlp
+
+YouTube changes often, and an update fixes most problems. Locally:
+
+```bash
+make update
+```
+
+With Compose:
 
 ```bash
 docker compose build --no-cache backend && docker compose up -d
 ```
 
-If that is not enough, provide cookies of a YouTube session:
+### 2. Cookies
+
+When YouTube answers "Sign in to confirm you're not a bot", the app repeats the request once with
+freshly read cookies. If that fails too, a banner says that the cookies are missing or expired and
+links to the instructions. After renewing them, press "Erneut versuchen" in the banner.
+
+Cookies give access to the Google account they come from, so use a separate account. They apply to
+the whole server and only an administrator can set them.
+
+**From a browser profile (recommended).** Works like yt-dlp's `--cookies-from-browser`. The profile
+is read again for every request, so it only has to be renewed when YouTube ends the session.
+
+1. In Firefox, open `about:profiles` and create a profile just for this, for example `dulidan`.
+2. Start that profile, sign in to YouTube and close the window. Leave the profile alone afterwards.
+3. Copy its "Root Directory" and enter it under "Einstellungen" → "Browser-Profil für Cookies" as
+   `firefox:/path/to/profile`.
+
+With Compose, set `FIREFOX_PROFILE=/path/to/profile` in `.env`, restart and enter
+`firefox:/browser`. Other browsers known to yt-dlp work too when the app runs without Docker, but
+Chromium-based ones encrypt their cookies with a key from the desktop session. Firefox does not,
+which makes it the only choice for containers and machines without a desktop.
+
+**From a file (fallback).** Used when no profile is set, when it cannot be read, and for the repeated
+request after a block.
 
 1. Open a private browser window, sign in to YouTube and open `https://www.youtube.com/robots.txt`
    in the same tab.
 2. Export the cookies of `youtube.com` in Netscape format, for example with the extension
    "Get cookies.txt LOCALLY", then close the window. YouTube rotates cookies of windows that stay
    open, which would invalidate the export.
-3. Save the file as `cookies/cookies.txt` next to `docker-compose.yml` and make sure it is readable
+3. Save the file as `cookies/cookies.txt` in this repository. For Compose, make sure it is readable
    for the container (`chmod 644 cookies/cookies.txt`).
-4. As administrator, enter `cookies.txt` under "Einstellungen" → "Cookie-Datei".
+4. Enter `cookies.txt` under "Einstellungen" → "Cookie-Datei".
 
-The file is read again for every download, so replacing it takes effect immediately. It gives
-access to that Google account: use a separate account and never commit the file (the folder is
-ignored by git). A proxy can be set in the same place. Both apply to the whole server.
+The file is read again for every download, so replacing it takes effect immediately. The folder is
+ignored by git, never commit the file.
+
+### 3. PO tokens
+
+For some streams YouTube wants a proof-of-origin token, which only its own scripts can create. The
+yt-dlp plugin
+[bgutil-ytdlp-pot-provider](https://github.com/Brainicism/bgutil-ytdlp-pot-provider) is installed with
+the backend and gets them from a small service. Nothing has to be configured:
+
+- Compose runs the service as `pot`, reachable for the backend only.
+- `make dev` starts it as the container `dulidan-pot` if Docker is running. Without Docker it is
+  left out, and downloads work as long as YouTube does not insist on a token. To stop it:
+  `docker rm -f dulidan-pot`.
+- A service somewhere else is set with `YOUTUBE_POT_URL`. It has no login, so never expose it to the
+  internet.
+
+Plugin and service must have the same version. It is written in `backend/requirements.txt`,
+`docker-compose.yml` and `Makefile`. If the service answers but fails, it is skipped for ten minutes,
+because every attempt would delay the download by several seconds.
+
+### 4. Player clients
+
+yt-dlp can present itself as different YouTube players. The app uses the equivalent of
+`--extractor-args "youtube:player_client=default,web_safari"`: the clients yt-dlp currently
+recommends plus Safari's, which often still works when others are blocked. To try the same request on
+the command line:
+
+```bash
+.venv/bin/yt-dlp -v --simulate --cookies-from-browser "firefox:/path/to/profile" --extractor-args "youtube:player_client=default,web_safari" "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+```
+
+As a last resort, "Einstellungen" has a field for a proxy.
+
+### Diagnosis
+
+`GET /api/diagnostics/audio` (administrators) loads the first 256 KB of a fixed reference track from
+every source, right now and from the real service. It takes up to a few minutes and answers per stage:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `ok` only if the bytes arrived, otherwise `failed` |
+| `reason` | Plain explanation in German |
+| `problem` | `cookies_missing` or `cookies_expired` when YouTube asked for a sign-in |
+| `error` | The unchanged message of yt-dlp |
+| `http_status`, `duration_ms`, `bytes_loaded` | Last answer of the source, time and amount |
+
+`po_token_service` is the version of the token service, or `null` if it cannot be reached, and
+`po_token_error` says why it created no token.
+
+## Permanent operation (Dauerbetrieb)
+
+With a small computer at home that stays on, your PC can be off and the music still plays on your
+phone. A Raspberry Pi 4 or 5 with a 64-bit system, or a NAS that runs Docker, is enough. All images
+exist for `amd64` and `arm64`, Compose picks the right one.
+
+1. On the device, install [Docker](https://docs.docker.com/engine/install/), clone this repository
+   and start it:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   The first build takes a while on a Raspberry Pi. All services restart by themselves after a power
+   failure, provided Docker starts at boot (`sudo systemctl enable docker`).
+2. Set up [Tailscale](#access-from-anywhere-with-tailscale) on the device and your phone. The router
+   needs no open port.
+3. Provide cookies. Create the Firefox profile on any computer, close Firefox and copy the profile
+   folder to the device. Then set `FIREFOX_PROFILE` as described above. Firefox makes it
+   private to its owner, and the container reads it as user ID 1000. That is the first user of most
+   systems, otherwise run `sudo chown -R 1000 /path/to/profile`. To renew the cookies, sign in and
+   copy the folder again.
+4. Keep yt-dlp current, for example every Monday night with `crontab -e` (adjust the path):
+
+   ```cron
+   0 4 * * 1 cd /home/pi/dulidan-music && docker compose build --no-cache backend && docker compose up -d
+   ```
+
+- **Storage.** The cache writes a lot. On a Raspberry Pi, use an SSD instead of the SD card, or lower
+  `CACHE_MAX_GB`.
+- **Load.** Most tracks are only repackaged. If a Raspberry Pi struggles, set
+  `MAX_CONCURRENT_DOWNLOADS=1`.
+- **Backup.** Everything that matters is `dulidan.db` in the volume `dulidan_data`:
+
+  ```bash
+  docker compose exec -T backend python -c "import sqlite3; sqlite3.connect('/data/dulidan.db').execute(\"VACUUM INTO '/tmp/backup.db'\")" && docker compose cp backend:/tmp/backup.db ./dulidan-backup.db && docker compose exec -T backend rm /tmp/backup.db
+  ```
 
 ## Sharing the server
 
@@ -197,22 +343,22 @@ Playback can be controlled from the lock screen and with headset buttons.
 
 ## Development
 
-```bash
-python3.12 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
-```
+`make dev` is also the development setup: the web app reloads on every change. For a reloading
+backend, run the two parts yourself after `make setup`:
 
 ```bash
 .venv/bin/uvicorn backend.main:app --reload
 ```
 
 ```bash
-cd frontend && npm install && npm run dev
+cd frontend && npm run dev
 ```
 
-ffmpeg must be installed. The backend reads `.env` from the repository root and creates `data/`
-and `cache/` there. Run the tests with `.venv/bin/pytest`: Spotify and YouTube are replaced by local
-stand-ins, Deezer and iTunes by recorded answers (`backend/tests/recorded`), yt-dlp and ffmpeg run
-for real. After changing `backend/models.py`, create a migration:
+The backend reads `.env` from the repository root and creates `data/` and `cache/` there. Run the
+tests with `make test`: Spotify and YouTube are replaced by local stand-ins, Deezer and iTunes by
+recorded answers (`backend/tests/recorded`), yt-dlp and ffmpeg run for real. Whether the live
+services deliver is a question for the [diagnosis](#diagnosis). After changing `backend/models.py`,
+create a migration:
 
 ```bash
 .venv/bin/alembic -c backend/alembic.ini revision --autogenerate -m "describe the change"
@@ -225,8 +371,10 @@ Migrations run automatically at startup.
 - **Three neutral interfaces.** `MetadataProvider` (`backend/metadata`), `AudioSource`
   (`backend/audio`) and `AuthProvider` (`backend/auth`). A new catalogue or audio source is one
   class and one entry in a table.
-- **Deezer only for metadata.** Deezer serves full tracks encrypted, so it is not an audio source
-  here and the app stores no Deezer login.
+- **Deezer for metadata and previews.** Deezer serves full tracks encrypted, so only the public
+  excerpts are used and the app stores no Deezer login.
+- **A preview does not hide a failure.** `tracks.is_preview` and the reason of the full sources are
+  stored together, so the player can show both.
 - **The gate looks twice.** Uploader and stated length are checked before a download, real length
   and bitrate afterwards. A version chosen by hand is not checked.
 - **Slots, not a queue per user.** Downloads belong to tracks. Several listeners share one download,
@@ -260,7 +408,8 @@ Migrations run automatically at startup.
   page shows the most relevant search results by exactly that artist.
 - **Imports are copies.** Importing the same playlist twice creates two playlists, so an import
   never overwrites local changes.
-- **Cookie files are confined** to the `cookies` folder, so the setting cannot reach other files.
+- **Cookie files are confined** to the `cookies` folder, so the setting cannot reach other files. A
+  browser profile can be anywhere, which is another reason why only administrators can set it.
 
 ## Roadmap: Supabase Auth
 

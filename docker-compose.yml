@@ -11,7 +11,8 @@ services:
       METADATA_PROVIDER: ${METADATA_PROVIDER:-deezer}
       # A single dash keeps an empty value, which switches the fallback off.
       METADATA_FALLBACK: ${METADATA_FALLBACK-itunes}
-      AUDIO_CHAIN: ${AUDIO_CHAIN:-youtube,soundcloud}
+      AUDIO_CHAIN: ${AUDIO_CHAIN:-youtube,soundcloud,deezer_preview}
+      YOUTUBE_POT_URL: http://pot:4416
       MAX_CONCURRENT_DOWNLOADS: ${MAX_CONCURRENT_DOWNLOADS:-3}
       CACHE_MAX_GB: ${CACHE_MAX_GB:-20}
       INVITES_REQUIRED: ${INVITES_REQUIRED:-true}
@@ -26,6 +27,8 @@ services:
       - dulidan_data:/data
       - dulidan_cache:/cache
       - ./cookies:/cookies:ro
+      # Set FIREFOX_PROFILE to read cookies from a browser on this machine.
+      - ${FIREFOX_PROFILE:-./cookies}:/browser:ro
     healthcheck:
       test:
         - CMD
@@ -37,6 +40,12 @@ services:
       retries: 5
       start_period: 60s
       start_interval: 1s
+
+  # Creates PO tokens for the yt-dlp plugin. The version has to match backend/requirements.txt.
+  pot:
+    image: brainicism/bgutil-ytdlp-pot-provider:2.0.2
+    restart: unless-stopped
+    init: true
 
   frontend:
     build: ./frontend

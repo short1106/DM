@@ -16,12 +16,12 @@ import {
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { formatTime } from '../lib/format';
-import { useDegradedSources } from '../lib/queries';
+import { useCookieProblem, useDegradedSources } from '../lib/queries';
 import type { Track } from '../lib/types';
 import { useCurrentTrack, usePlayer } from '../player/store';
 import { Cover } from './Cover';
 import { openDialog } from './dialogs';
-import { FavoriteButton } from './TrackRow';
+import { FavoriteButton, PreviewBadge } from './TrackRow';
 
 /** After a mouse or touch drag the arrow keys belong to the global shortcuts again. */
 const releaseFocus = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.blur();
@@ -184,6 +184,27 @@ function ErrorNotice({ track }: { track: Track }) {
   );
 }
 
+/** Says that this is not the full track, and which source is to blame. */
+function PreviewNotice({ track }: { track: Track }) {
+  const error = usePlayer((s) => s.error);
+  const problem = useCookieProblem();
+  if (!track.is_preview || error) return null;
+  // With the banner in place, one short sentence is enough.
+  const reason =
+    problem && track.resolve_error_source === 'youtube' ? 'YouTube verlangt eine Anmeldung.' : track.resolve_error;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-sm">
+      <PreviewBadge />
+      <p className="min-w-0 flex-1 basis-60 text-mist">
+        <span className="text-chalk">Nur Vorschau.</span> {reason}
+      </p>
+      <button type="button" className="btn" onClick={() => openDialog({ kind: 'candidates', track })}>
+        Andere Version wählen
+      </button>
+    </div>
+  );
+}
+
 function MiniProgress() {
   const share = usePlayer((s) => (s.duration > 0 ? s.currentTime / s.duration : 0));
   return (
@@ -230,6 +251,7 @@ function NowPlaying({ track, onClose }: { track: Track; onClose: () => void }) {
           <FavoriteButton track={track} />
         </div>
         <ErrorNotice track={track} />
+        <PreviewNotice track={track} />
         <SeekBar />
         <div className="my-4">
           <Controls large />
@@ -249,6 +271,7 @@ export function PlayerBar() {
   return (
     <section aria-label="Player" className="border-t border-line bg-panel">
       {!expanded && <ErrorNotice track={track} />}
+      {!expanded && <PreviewNotice track={track} />}
       <MiniProgress />
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)] md:px-4 md:py-3">
         <div className="flex min-w-0 items-center gap-1">
@@ -260,7 +283,10 @@ export function PlayerBar() {
           >
             <Cover url={track.cover_url} className="h-11 w-11 md:h-14 md:w-14" />
             <span className="min-w-0">
-              <span className="block truncate font-medium">{track.title}</span>
+              <span className="flex items-center gap-2">
+                <span className="truncate font-medium">{track.title}</span>
+                {track.is_preview && <PreviewBadge />}
+              </span>
               <span className="block truncate text-sm text-mist">{track.artist}</span>
             </span>
           </button>

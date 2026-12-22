@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { Failure } from '../components/Status';
@@ -47,22 +47,58 @@ function SpotifyAccount() {
   );
 }
 
+function CookieHelp() {
+  const [params] = useSearchParams();
+  const wanted = params.get('hilfe') === 'cookies';
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (wanted) ref.current?.scrollIntoView({ block: 'start' });
+  }, [wanted]);
+  return (
+    <details ref={ref} open={wanted} className="rounded-lg border border-line px-4 py-3">
+      <summary className="cursor-pointer font-medium">YouTube-Cookies einrichten oder erneuern</summary>
+      <div className="mt-3 space-y-4 text-sm text-mist">
+        <div>
+          <h3 className="font-semibold text-chalk">Mit Browser-Profil</h3>
+          <ol className="mt-1 list-decimal space-y-1 pl-5">
+            <li>Öffne in Firefox „about:profiles“ und lege ein eigenes Profil an, zum Beispiel „dulidan“.</li>
+            <li>Starte dieses Profil, melde dich mit einem Zweitkonto bei YouTube an und schließe das Fenster.</li>
+            <li>Trage „firefox:“ und den Pfad aus „Wurzelordner“ unten ein und speichere.</li>
+          </ol>
+          <p className="mt-1">Zum Erneuern reicht Schritt 2.</p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-chalk">Mit cookies.txt</h3>
+          <ol className="mt-1 list-decimal space-y-1 pl-5">
+            <li>Melde dich in einem privaten Fenster bei YouTube an und öffne im selben Tab youtube.com/robots.txt.</li>
+            <li>Exportiere die Cookies, zum Beispiel mit „Get cookies.txt LOCALLY“, und schließe das Fenster sofort.</li>
+            <li>Lege die Datei als „cookies.txt“ in den Ordner „cookies“ auf dem Server und trage den Namen unten ein.</li>
+          </ol>
+          <p className="mt-1">Zum Erneuern ersetzt du die Datei.</p>
+        </div>
+        <p>Danach im Hinweis oben auf „Erneut versuchen“ tippen. Die Cookies geben vollen Zugriff auf das Konto.</p>
+      </div>
+    </details>
+  );
+}
+
 const CHAINS = [
-  { value: 'youtube,soundcloud', label: 'YouTube, dann SoundCloud' },
-  { value: 'soundcloud,youtube', label: 'SoundCloud, dann YouTube' },
-  { value: 'youtube', label: 'Nur YouTube' },
-  { value: 'soundcloud', label: 'Nur SoundCloud' },
+  { value: 'youtube,soundcloud,deezer_preview', label: 'YouTube, dann SoundCloud, sonst Vorschau' },
+  { value: 'soundcloud,youtube,deezer_preview', label: 'SoundCloud, dann YouTube, sonst Vorschau' },
+  { value: 'youtube,deezer_preview', label: 'YouTube, sonst Vorschau' },
+  { value: 'youtube,soundcloud', label: 'YouTube, dann SoundCloud, nie eine Vorschau' },
 ];
 
 function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolean }) {
   const [form, setForm] = useState(initial);
   const save = useMutation({
     mutationFn: () => {
-      const { cookies_path, proxy, ...personal } = form;
-      return api.put<Settings>('/settings', isAdmin ? { ...personal, cookies_path, proxy } : personal);
+      const { cookies_browser, cookies_path, proxy, ...personal } = form;
+      return api.put<Settings>('/settings', isAdmin ? { ...personal, cookies_browser, cookies_path, proxy } : personal);
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(keys.settings, settings);
+      void queryClient.invalidateQueries({ queryKey: keys.sources });
       setForm(settings);
       toast('Einstellungen gespeichert');
     },
@@ -84,6 +120,9 @@ function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolea
           value={form.audio_chain}
           onChange={(event) => change({ audio_chain: event.target.value })}
         >
+          {!CHAINS.some((chain) => chain.value === initial.audio_chain) && (
+            <option value={initial.audio_chain}>Eigene Reihenfolge ({initial.audio_chain})</option>
+          )}
           {CHAINS.map((chain) => (
             <option key={chain.value} value={chain.value}>
               {chain.label}
@@ -91,7 +130,7 @@ function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolea
           ))}
         </select>
         <span className="mt-1 block text-sm text-mist">
-          Passt bei der ersten Quelle keine Version, ist die nächste an der Reihe.
+          Passt bei der ersten Quelle keine Version, ist die nächste an der Reihe. Die Vorschau dauert 30 Sekunden.
         </span>
       </label>
       <label className="block">
@@ -120,6 +159,19 @@ function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolea
       </label>
       {isAdmin && (
         <>
+          <CookieHelp />
+          <label className="block">
+            Browser-Profil für Cookies
+            <input
+              className="field mt-1"
+              value={form.cookies_browser}
+              placeholder="firefox:/home/name/.mozilla/firefox/abcd1234.dulidan"
+              onChange={(event) => change({ cookies_browser: event.target.value })}
+            />
+            <span className="mt-1 block text-sm text-mist">
+              Browser und Profilordner auf dem Server. Hat Vorrang vor der Cookie-Datei und bleibt länger gültig.
+            </span>
+          </label>
           <label className="block">
             Cookie-Datei
             <input
@@ -129,7 +181,7 @@ function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolea
               onChange={(event) => change({ cookies_path: event.target.value })}
             />
             <span className="mt-1 block text-sm text-mist">
-              Dateiname im Ordner „cookies“ auf dem Server. Hilft, wenn YouTube Downloads blockiert.
+              Dateiname im Ordner „cookies“ auf dem Server. Wird benutzt, wenn das Browser-Profil fehlt oder abgelehnt wird.
             </span>
           </label>
           <label className="block">
@@ -140,7 +192,7 @@ function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolea
               placeholder="socks5://host:1080"
               onChange={(event) => change({ proxy: event.target.value })}
             />
-            <span className="mt-1 block text-sm text-mist">Cookie-Datei und Proxy gelten für alle Nutzer.</span>
+            <span className="mt-1 block text-sm text-mist">Browser-Profil, Cookie-Datei und Proxy gelten für alle Nutzer.</span>
           </label>
         </>
       )}

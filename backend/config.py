@@ -17,7 +17,9 @@ class Config(BaseSettings):
 
     metadata_provider: Literal["deezer", "itunes", "spotify"] = "deezer"
     metadata_fallback: str = "itunes"
-    audio_chain: str = "youtube,soundcloud"
+    audio_chain: str = "youtube,soundcloud,deezer_preview"
+    # Service that creates PO tokens for the yt-dlp plugin. Downloads also work without it.
+    youtube_pot_url: str = "http://127.0.0.1:4416"
 
     # Optional, only used when Spotify is chosen as a source or for importing from it.
     spotify_client_id: str = ""

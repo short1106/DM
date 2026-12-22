@@ -149,6 +149,20 @@ export const usePlayer = create<PlayerState>((set, get) => {
   audio.addEventListener('durationchange', () => {
     if (Number.isFinite(audio.duration)) set({ duration: audio.duration });
   });
+  audio.addEventListener('loadedmetadata', () => {
+    // Only now the server knows which version plays, and whether it is just a preview.
+    const id = current()?.track.id;
+    if (id === undefined) return;
+    api
+      .get<Track>(`/tracks/${id}`)
+      .then((track) => {
+        const swap = (entry: QueueEntry) => (entry.track.id === id ? { ...entry, track } : entry);
+        set(({ queue, unshuffled }) => ({ queue: queue.map(swap), unshuffled: unshuffled && unshuffled.map(swap) }));
+        if (track.is_preview) void queryClient.invalidateQueries({ queryKey: keys.sources });
+      })
+      // Playback goes on, only the label would be missing until the next track.
+      .catch(() => undefined);
+  });
   audio.addEventListener('ended', () => {
     const { repeat, index, queue } = get();
     if (repeat === 'one') {

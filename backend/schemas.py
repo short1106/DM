@@ -30,6 +30,7 @@ class TrackOut(Row):
     resolve_state: Literal["pending", "ok", "failed", "manual"]
     resolve_error: str | None
     resolve_error_source: str | None
+    is_preview: bool
 
 
 class AlbumOut(BaseModel):
@@ -141,6 +142,7 @@ class ResolveOverride(BaseModel):
 
 
 class SettingsOut(BaseModel):
+    cookies_browser: str
     cookies_path: str
     proxy: str
     prefetch_count: int
@@ -149,6 +151,7 @@ class SettingsOut(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    cookies_browser: str | None = None
     cookies_path: str | None = None
     proxy: str | None = None
     prefetch_count: int | None = None
@@ -186,6 +189,8 @@ class SourceOut(Row):
     status: Literal["ok", "degraded"]
     last_error: str | None
     retry_in: int
+    # Set while the source waits for the administrator, not for time to pass.
+    problem: Literal["cookies_missing", "cookies_expired"] | None
 
 
 class InviteOut(Row):
@@ -214,3 +219,26 @@ class StatsOut(BaseModel):
     downloads_active: int
     download_slots: int
     sources: list[SourceOut]
+
+
+class DiagnosisStage(Row):
+    name: str
+    label: str
+    status: Literal["ok", "failed"]
+    reason: str | None
+    problem: Literal["cookies_missing", "cookies_expired"] | None
+    # The unabridged message of yt-dlp, when it was yt-dlp that failed.
+    error: str | None
+    http_status: int | None
+    duration_ms: int
+    bytes_loaded: int
+    recording: str | None
+
+
+class DiagnosisOut(Row):
+    track: str
+    # Version of the PO token service, null when it cannot be reached.
+    po_token_service: str | None
+    # yt-dlp's own words when the service answers but creates no token.
+    po_token_error: str | None
+    stages: list[DiagnosisStage]

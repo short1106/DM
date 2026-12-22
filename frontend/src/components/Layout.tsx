@@ -1,8 +1,12 @@
 import { Library, ListMusic, LogOut, Plus, Search, Settings, ShieldCheck, TriangleAlert, User } from 'lucide-react';
-import { useEffect } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { useDegradedSources, usePlaylists } from '../lib/queries';
+import { api } from '../lib/api';
+import { keys, queryClient, useCookieProblem, useDegradedSources, usePlaylists, useSettings } from '../lib/queries';
+import { toast } from '../lib/toast';
+import type { Source } from '../lib/types';
 import { usePlayer } from '../player/store';
 import { useShortcuts } from '../player/useShortcuts';
 import { Cover } from './Cover';
@@ -103,6 +107,64 @@ function SourceBanner() {
   );
 }
 
+const SETUP_SEEN_KEY = 'dulidan.setup-seen';
+
+/** YouTube carries most of the playback, so a missing or expired sign-in gets its own banner. */
+function CookieBanner() {
+  const { user } = useAuth();
+  const problem = useCookieProblem();
+  const isAdmin = user?.role === 'admin';
+  const settings = useSettings(isAdmin).data;
+  const [seen, setSeen] = useState(() => localStorage.getItem(SETUP_SEEN_KEY) !== null);
+  const retry = useMutation({
+    mutationFn: () => api.post<Source[]>('/admin/sources/youtube/reset'),
+    onSuccess: (sources) => {
+      queryClient.setQueryData(keys.sources, sources);
+      toast('Der nächste Titel wird wieder bei YouTube geladen');
+    },
+  });
+
+  const setup = isAdmin && !seen && settings && !settings.cookies_path && !settings.cookies_browser;
+  if (!problem && !setup) return null;
+  const [title, text] = {
+    cookies_expired: ['YouTube-Cookies abgelaufen.', 'YouTube verlangt eine neue Anmeldung, bis dahin fehlen volle Titel.'],
+    cookies_missing: ['YouTube verlangt eine Anmeldung.', 'Es sind keine Cookies hinterlegt, bis dahin fehlen volle Titel.'],
+    setup: ['Noch keine Cookies hinterlegt.', 'Fragt YouTube nach einer Anmeldung, läuft nur eine Vorschau.'],
+  }[problem ?? 'setup'];
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-raised px-4 py-2 text-sm md:px-8">
+      <TriangleAlert size={16} className="shrink-0 text-accent" aria-hidden />
+      <p className="min-w-0 flex-1 basis-60">
+        <strong className="font-semibold">{title}</strong> {text}
+        {!isAdmin && ' Bitte gib der Person Bescheid, die den Server betreibt.'}
+      </p>
+      {isAdmin && (
+        <div className="flex gap-2">
+          <Link to="/einstellungen?hilfe=cookies" className="btn">
+            {problem === 'cookies_expired' ? 'Cookies erneuern' : 'Cookies hinterlegen'}
+          </Link>
+          {problem ? (
+            <button type="button" className="btn" disabled={retry.isPending} onClick={() => retry.mutate()}>
+              Erneut versuchen
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                localStorage.setItem(SETUP_SEEN_KEY, '1');
+                setSeen(true);
+              }}
+            >
+              Ausblenden
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BottomNavigation() {
   return (
     <nav
@@ -143,6 +205,7 @@ export function Layout() {
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
+          <CookieBanner />
           <SourceBanner />
           <Header />
           <main key={pathname} className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-3 md:px-8">

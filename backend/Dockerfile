@@ -12,4 +12,5 @@ ENV PYTHONUNBUFFERED=1 DATA_DIR=/data CACHE_DIR=/cache COOKIES_DIR=/cookies
 EXPOSE 8000
 # One worker: download jobs and pending logins are shared in memory. Access logs stay off
 # because stream URLs can carry a token.
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", \
+     "--timeout-graceful-shutdown", "2"]

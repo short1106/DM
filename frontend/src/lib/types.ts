@@ -16,6 +16,8 @@ export interface Track {
   resolve_state: 'pending' | 'ok' | 'failed' | 'manual';
   resolve_error: string | null;
   resolve_error_source: string | null;
+  /** Only a 30 second excerpt plays, `resolve_error` says why. */
+  is_preview: boolean;
 }
 
 export interface Album {
@@ -96,6 +98,7 @@ export interface Candidate {
 }
 
 export interface Settings {
+  cookies_browser: string;
   cookies_path: string;
   proxy: string;
   prefetch_count: number;
@@ -124,6 +127,8 @@ export interface Source {
   status: 'ok' | 'degraded';
   last_error: string | null;
   retry_in: number;
+  /** Waits for the administrator instead of for time to pass. */
+  problem: 'cookies_missing' | 'cookies_expired' | null;
 }
 
 export interface Invite {

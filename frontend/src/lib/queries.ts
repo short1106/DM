@@ -29,8 +29,8 @@ export const keys = {
 export const useMe = (enabled = true) =>
   useQuery({ queryKey: keys.me, queryFn: () => api.get<Me>('/me'), enabled });
 
-export const useSettings = () =>
-  useQuery({ queryKey: keys.settings, queryFn: () => api.get<Settings>('/settings') });
+export const useSettings = (enabled = true) =>
+  useQuery({ queryKey: keys.settings, queryFn: () => api.get<Settings>('/settings'), enabled });
 
 export const usePlaylists = () =>
   useQuery({ queryKey: keys.playlists, queryFn: () => api.get<Playlist[]>('/playlists') });
@@ -44,16 +44,20 @@ export const usePlaylist = (id: number) =>
 export const useFavorites = () =>
   useQuery({ queryKey: keys.favorites, queryFn: () => api.get<Favorites>('/favorites') });
 
-/** Sources that are down for everyone right now. */
-export const useDegradedSources = (): Source[] => {
-  const { data } = useQuery({
+const useSources = (): Source[] =>
+  useQuery({
     queryKey: keys.sources,
     queryFn: () => api.get<Source[]>('/sources'),
     refetchInterval: 60_000,
     staleTime: 0,
-  });
-  return data?.filter((source) => source.status === 'degraded') ?? [];
-};
+  }).data ?? [];
+
+/** Sources that are down for everyone right now and come back by themselves. */
+export const useDegradedSources = () =>
+  useSources().filter((source) => source.status === 'degraded' && !source.problem);
+
+/** Set when YouTube asks for a sign-in, which only new cookies can solve. */
+export const useCookieProblem = () => useSources().find((source) => source.problem)?.problem ?? null;
 
 /** Apply an optimistic change to a cached query and return a function that undoes it. */
 async function optimistic<T>(key: QueryKey, change: (old: T) => T): Promise<() => void> {

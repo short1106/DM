@@ -69,3 +69,24 @@ class ResolveFailed(AppError):
 
 class DownloadFailed(AppError):
     status_code = 502
+
+
+class BotCheck(DownloadFailed):
+    """YouTube wants a sign-in. `code` is `cookies_missing` or `cookies_expired`."""
+
+    def __init__(self, code: str, *, outage: bool) -> None:
+        reason, advice = {
+            "cookies_missing": (
+                "Es sind keine Cookies hinterlegt.",
+                "Trage in den Einstellungen ein Browser-Profil oder eine cookies.txt ein.",
+            ),
+            "cookies_expired": (
+                "Die Cookies sind abgelaufen.",
+                "Melde dich im Browser-Profil neu bei YouTube an oder ersetze die cookies.txt.",
+            ),
+        }[code]
+        super().__init__(
+            f"YouTube blockiert die Anfrage mit einer Bot-Abfrage. {reason} {advice}",
+            outage=outage,
+        )
+        self.code = code
