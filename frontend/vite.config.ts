@@ -1,6 +1,11 @@
+import { hostname } from 'node:os';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+// The same .env as the backend, variables of the shell come first.
+const env = loadEnv('', '..', '');
+const proxy = { '/api': `http://127.0.0.1:${env.API_PORT || 8000}` };
 
 export default defineConfig({
   plugins: [
@@ -13,6 +18,7 @@ export default defineConfig({
         short_name: 'Dulidan',
         description: 'Deine private Musiksammlung',
         lang: 'de',
+        id: '/',
         start_url: '/',
         display: 'standalone',
         background_color: '#0d1518',
@@ -42,6 +48,12 @@ export default defineConfig({
       },
     }),
   ],
-  server: { proxy: { '/api': 'http://127.0.0.1:8000' } },
-  preview: { proxy: { '/api': 'http://127.0.0.1:8000' } },
+  server: {
+    host: env.HOST || '0.0.0.0',
+    port: Number(env.DEV_PORT || 5280),
+    // IP addresses always work. These are the names under which phones find this machine.
+    allowedHosts: ['.ts.net', '.local', hostname().toLowerCase()],
+    proxy,
+  },
+  preview: { proxy },
 });

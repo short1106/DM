@@ -1,0 +1,20 @@
+# Template, `make service` fills in user and directory and installs it.
+[Unit]
+Description=Dulidan Music
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+Environment=WEB_DIR=@DIR@/frontend/dist
+# Optional, a leading dash means that failures are ignored.
+ExecStartPre=-/usr/bin/env make pot
+ExecStart=@DIR@/.venv/bin/python -m backend.serve
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

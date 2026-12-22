@@ -4,14 +4,11 @@ import { usePlayer } from './store';
 export function connectMediaSession(): void {
   if (!('mediaSession' in navigator)) return;
   const session = navigator.mediaSession;
-  const { toggle, next, previous, seek } = usePlayer.getState();
+  const { play, pause, next, previous, seek } = usePlayer.getState();
 
-  session.setActionHandler('play', () => {
-    if (!usePlayer.getState().playing) toggle();
-  });
-  session.setActionHandler('pause', () => {
-    if (usePlayer.getState().playing) toggle();
-  });
+  // Not a toggle: after a phone call the system may know better than the player what is playing.
+  session.setActionHandler('play', play);
+  session.setActionHandler('pause', pause);
   session.setActionHandler('nexttrack', next);
   session.setActionHandler('previoustrack', previous);
   session.setActionHandler('seekto', ({ seekTime }) => {
@@ -26,7 +23,7 @@ export function connectMediaSession(): void {
             title: track.title,
             artist: track.artist,
             album: track.album,
-            artwork: track.cover_url ? [{ src: track.cover_url, sizes: '300x300', type: 'image/jpeg' }] : [],
+            artwork: track.cover_url ? [{ src: track.cover_url }] : [],
           })
         : null;
       document.title = track ? `${track.title} · ${track.artist}` : 'Dulidan Music';

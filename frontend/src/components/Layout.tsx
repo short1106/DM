@@ -66,7 +66,7 @@ function Header() {
   const { user, signOut } = useAuth();
   const name = user?.display_name ?? user?.email ?? 'Konto';
   return (
-    <header className="flex items-center justify-between gap-3 px-4 pb-1 pt-[max(0.75rem,env(safe-area-inset-top))] md:justify-end md:px-8">
+    <header className="flex items-center justify-between gap-3 px-4 pb-1 pt-3 md:justify-end md:px-8">
       <span className="flex items-center gap-2 font-display text-lg font-bold md:hidden">
         <img src="/icon.svg" alt="" className="h-7 w-7" /> Dulidan Music
       </span>
@@ -204,7 +204,7 @@ export function Layout() {
     <div className="flex h-dvh flex-col">
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)]">
           <CookieBanner />
           <SourceBanner />
           <Header />

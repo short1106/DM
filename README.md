@@ -20,16 +20,18 @@ any other viewer, while addresses of cloud providers are asked for a sign-in muc
 2. Clone this repository and run this in its folder:
 
    ```bash
-   make dev
+   make start
    ```
 
-The first start installs the dependencies into `.venv` and `frontend/node_modules`. Every start then
-updates the database, runs backend and web app, and opens <http://localhost:5173>. There is no login
-and nothing to set up, search and play right away. If your Python has another name, use
-`make dev PYTHON=python3`. Data lives in `data/`, `cache/` and `cookies/`.
+The first start installs the dependencies and builds the web app, later starts take seconds. The
+browser opens <http://localhost:8080>. There is no login and nothing to set up, search and play right
+away. The address for your phone is printed too, see [On the go](#on-the-go-zugriff-unterwegs).
 
-To check whether audio really arrives, open
-<http://localhost:5173/api/diagnostics/audio>, see [Diagnosis](#diagnosis).
+If the port is taken, choose another one with `make start PORT=9090`. If your Python has another
+name, add `PYTHON=python3`. Data lives in `data/`, `cache/` and `cookies/`.
+
+To check whether audio really arrives, open <http://localhost:8080/api/diagnostics/audio>, see
+[Diagnosis](#diagnosis).
 
 ## Running it with Docker Compose
 
@@ -54,15 +56,17 @@ database at startup; playlists, favorites and matches are kept.
 | `FIREFOX_PROFILE` | | Compose only: Firefox profile to mount as `/browser` |
 | `MAX_CONCURRENT_DOWNLOADS` | `3` | Simultaneous downloads of the whole server |
 | `CACHE_MAX_GB` | `20` | Size limit of the audio cache |
-| `PORT`, `BIND_ADDRESS` | `8080`, `127.0.0.1` | Where the web app listens |
+| `HOST`, `PORT` | `0.0.0.0`, `8080` | Where the app listens. `127.0.0.1` keeps it on this machine |
 | `AUTH_PROVIDER` | `local` | `local` or `supabase` |
 | `INVITES_REQUIRED` | `true` | Whether new accounts need an invite |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | See the roadmap below |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | | Only for the Spotify adapter |
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8080/api/auth/spotify/callback` | Target of the account link |
 
-In local mode there is no login: whoever can open the page can use it. That is why it listens on
-this machine only by default.
+In local mode there is no login: whoever can open the page can use it and change its settings. By
+default that is everyone in your network, so that your phone can play. Set `HOST=127.0.0.1` in
+networks you do not trust and on machines with a public address, and never forward the port in your
+router. An older `.env` with `BIND_ADDRESS` keeps working with Compose, `HOST` comes first.
 
 ## Configuring sources
 
@@ -179,9 +183,10 @@ yt-dlp plugin
 the backend and gets them from a small service. Nothing has to be configured:
 
 - Compose runs the service as `pot`, reachable for the backend only.
-- `make dev` starts it as the container `dulidan-pot` if Docker is running. Without Docker it is
-  left out, and downloads work as long as YouTube does not insist on a token. To stop it:
-  `docker rm -f dulidan-pot`.
+- `make start` and `make dev` start it as the container `dulidan-pot` if Docker is running. Without
+  Docker it is left out, and downloads work as long as YouTube does not insist on a token. To stop
+  it: `docker rm -f dulidan-pot`.
+- A service that does not answer is skipped and tried again after a minute.
 - A service somewhere else is set with `YOUTUBE_POT_URL`. It has no login, so never expose it to the
   internet.
 
@@ -221,8 +226,10 @@ every source, right now and from the real service. It takes up to a few minutes 
 ## Permanent operation (Dauerbetrieb)
 
 With a small computer at home that stays on, your PC can be off and the music still plays on your
-phone. A Raspberry Pi 4 or 5 with a 64-bit system, or a NAS that runs Docker, is enough. All images
-exist for `amd64` and `arm64`, Compose picks the right one.
+phone. A Raspberry Pi 4 or 5 with a 64-bit system, or a NAS that runs Docker, is enough. The images
+build for `arm64` and `amd64`, Compose picks the right one.
+
+### With Docker Compose
 
 1. On the device, install [Docker](https://docs.docker.com/engine/install/), clone this repository
    and start it:
@@ -231,26 +238,57 @@ exist for `amd64` and `arm64`, Compose picks the right one.
    docker compose up -d --build
    ```
 
-   The first build takes a while on a Raspberry Pi. All services restart by themselves after a power
-   failure, provided Docker starts at boot (`sudo systemctl enable docker`).
-2. Set up [Tailscale](#access-from-anywhere-with-tailscale) on the device and your phone. The router
-   needs no open port.
-3. Provide cookies. Create the Firefox profile on any computer, close Firefox and copy the profile
+2. Let Docker start at boot. A NAS does that by itself, on Linux run:
+
+   ```bash
+   sudo systemctl enable docker
+   ```
+
+   All services have `restart: unless-stopped` and come back after a reboot or crash. Health checks
+   are built in, `docker compose ps` shows their state.
+3. Set up [Tailscale](#on-the-go-zugriff-unterwegs) on the device and your phone.
+4. Provide cookies. Create the Firefox profile on any computer, close Firefox and copy the profile
    folder to the device. Then set `FIREFOX_PROFILE` as described above. Firefox makes it
    private to its owner, and the container reads it as user ID 1000. That is the first user of most
    systems, otherwise run `sudo chown -R 1000 /path/to/profile`. To renew the cookies, sign in and
    copy the folder again.
-4. Keep yt-dlp current, for example every Monday night with `crontab -e` (adjust the path):
+5. Keep yt-dlp current, for example every Monday night with `crontab -e` (adjust the path):
 
    ```cron
    0 4 * * 1 cd /home/pi/dulidan-music && docker compose build --no-cache backend && docker compose up -d
    ```
 
+### With systemd, without Docker
+
+For Linux machines on which `make start` works. This installs `deploy/dulidan-music.service`, which
+runs the app under your user, starts it at boot and restarts it after a crash:
+
+```bash
+make service
+```
+
+Status and log:
+
+```bash
+systemctl status dulidan-music
+```
+
+```bash
+journalctl -u dulidan-music -f
+```
+
+Settings come from `.env` in this folder. After changing them, after `git pull` and after
+`make update`, run `make service` again. The PO token service is started too if Docker is there and
+your user may use it, otherwise it is skipped. Use either Compose or systemd, both want port 8080.
+
+### Good to know
+
 - **Storage.** The cache writes a lot. On a Raspberry Pi, use an SSD instead of the SD card, or lower
   `CACHE_MAX_GB`.
 - **Load.** Most tracks are only repackaged. If a Raspberry Pi struggles, set
   `MAX_CONCURRENT_DOWNLOADS=1`.
-- **Backup.** Everything that matters is `dulidan.db` in the volume `dulidan_data`:
+- **Backup.** Everything that matters is `dulidan.db`, without Docker in `data/`, with Compose in the
+  volume `dulidan_data`:
 
   ```bash
   docker compose exec -T backend python -c "import sqlite3; sqlite3.connect('/data/dulidan.db').execute(\"VACUUM INTO '/tmp/backup.db'\")" && docker compose cp backend:/tmp/backup.db ./dulidan-backup.db && docker compose exec -T backend rm /tmp/backup.db
@@ -305,9 +343,8 @@ offer is enough, all images are available for ARM:
 1. Create an instance with the shape `VM.Standard.A1.Flex` and Ubuntu, within the limits marked
    "Always Free-eligible". If the region has no capacity, try again later.
 2. Connect with SSH, [install Docker](https://docs.docker.com/engine/install/ubuntu/), clone this
-   repository and run `docker compose up -d --build`.
-3. Install Tailscale as described below. No port has to be opened in Oracle's network, and
-   `BIND_ADDRESS` stays at `127.0.0.1`.
+   repository, write `HOST=127.0.0.1` into `.env` and run `docker compose up -d --build`.
+3. Install Tailscale as described below. No port has to be opened in Oracle's network.
 4. Provide cookies for YouTube. Addresses of data centers are asked for a sign-in much more often
    than those at home.
 
@@ -315,36 +352,64 @@ The instances are independent: each has its own database, cache and invites. To 
 and copy `dulidan.db` out of the volume `dulidan_data`; the cache fills itself again. Keep a backup
 of that file, because Oracle can reclaim Always Free instances that are idle for a longer time.
 
-## Access from anywhere with Tailscale
+## On the go (Zugriff unterwegs)
+
+### In the same Wi-Fi
+
+Open `http://<address of the server>:8080` on your phone, for example `http://192.168.178.20:8080`.
+`make start` prints the address. Otherwise look it up:
+
+- Linux: `hostname -I`
+- macOS: `ipconfig getifaddr en0`
+- Windows: `ipconfig`
+
+If the page does not load, the firewall of the server blocks the port. Allow incoming connections for
+Python or Docker when macOS or Windows asks. With `ufw`, run `sudo ufw allow from 192.168.0.0/16 to any port 8080 proto tcp`.
+Guest networks often separate devices from each other. Give the server a fixed address in the router
+so that it stays the same.
+
+Search and playback work this way. Installing the app does not, because that needs HTTPS.
+
+### From anywhere, with Tailscale
+
+Tailscale connects your own devices privately, wherever they are. No port is opened to the internet.
+It also provides the HTTPS address that phones require: browsers only offer installation and offline
+support on a secure origin, and on iOS the installed app with controls on the lock screen
+should run on one too.
 
 1. Install [Tailscale](https://tailscale.com/download) on the server and on your phone, and sign in
    with the same account.
-2. Enable HTTPS certificates in the Tailscale admin console under "DNS".
-3. Run this on the server:
+2. Enable MagicDNS and HTTPS certificates in the Tailscale admin console under "DNS".
+3. Run this on the server. The setting survives a reboot:
 
    ```bash
    tailscale serve --bg 8080
    ```
 
-4. Open the printed address, `https://<server>.<tailnet>.ts.net`, on your phone.
+4. Turn Tailscale on on your phone and open the printed address, `https://<server>.<tailnet>.ts.net`.
 
-This stays inside your tailnet, no port is opened to the internet. HTTPS matters because browsers
-only allow installation and offline support on secure origins. To link a Spotify account through
-this address, set `SPOTIFY_REDIRECT_URI` to
+Use `tailscale serve` and not `tailscale funnel`, which would publish the app on the internet. To link
+a Spotify account through this address, set `SPOTIFY_REDIRECT_URI` to
 `https://<server>.<tailnet>.ts.net/api/auth/spotify/callback`, add the same URI to the Spotify app
 and restart.
 
-## Install as an app
+### Install as an app
 
 - **Android (Chrome):** open the HTTPS address, menu ⋮ → "App installieren".
 - **iPhone and iPad (Safari):** open the HTTPS address, share button → "Zum Home-Bildschirm".
 
-Playback can be controlled from the lock screen and with headset buttons.
+The lock screen shows title and cover. Its buttons and those of a headset control playback. Phones
+allow sound only after a touch, so the first track starts when you tap it. The next tracks are loaded
+ahead, which keeps the music going while the screen is off, and if the connection breaks, for example
+when leaving the Wi-Fi, playback continues at the same position.
 
 ## Development
 
-`make dev` is also the development setup: the web app reloads on every change. For a reloading
-backend, run the two parts yourself after `make setup`:
+`make dev` runs the web app on <http://localhost:5280> with Vite and reloads it on every change. The
+API listens on port 8280. Change the ports with `DEV_PORT` and `API_PORT`. Both listen on `HOST`, so
+phones can test it as well. Vite accepts IP addresses and names ending in `.ts.net` and `.local`.
+
+For a reloading backend, run the two parts yourself after `make setup`:
 
 ```bash
 .venv/bin/uvicorn backend.main:app --reload
@@ -368,6 +433,9 @@ Migrations run automatically at startup.
 
 ## Design decisions
 
+- **No CORS headers.** The web app always reaches the API at its own address, through Vite, nginx or
+  the backend itself, so every address works without a list of allowed origins. Opening the API to
+  other origins would let any website use a server without login.
 - **Three neutral interfaces.** `MetadataProvider` (`backend/metadata`), `AudioSource`
   (`backend/audio`) and `AuthProvider` (`backend/auth`). A new catalogue or audio source is one
   class and one entry in a table.

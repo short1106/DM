@@ -9,11 +9,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from backend.auth import get_auth_provider
+from backend.config import get_config
 from backend.db import run_migrations
 from backend.errors import AppError
 from backend.routers import account, admin, catalog, diagnostics, playback, playlists
 from backend.services.accounts import ensure_local_user
 from backend.services.audio import close_audio, get_audio
+from backend.web import mount_web_app
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 # httpx logs full URLs, which would put search queries into the log.
@@ -41,6 +43,8 @@ app = FastAPI(
 )
 for module in (account, admin, diagnostics, catalog, playlists, playback):
     app.include_router(module.router)
+if web_dir := get_config().web_dir:
+    mount_web_app(app, web_dir)
 
 
 @app.exception_handler(AppError)

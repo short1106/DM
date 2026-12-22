@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +14,11 @@ def split_names(value: str) -> list[str]:
 
 class Config(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    host: str = "0.0.0.0"
+    port: int = 8080
+    # The built web app. Empty when something else serves it, such as Vite or nginx.
+    web_dir: Path | None = None
 
     metadata_provider: Literal["deezer", "itunes", "spotify"] = "deezer"
     metadata_fallback: str = "itunes"
@@ -37,6 +42,12 @@ class Config(BaseSettings):
     supabase_anon_key: str = ""
     supabase_jwks_url: str = ""
     invites_required: bool = True
+
+    @field_validator("web_dir", mode="before")
+    @classmethod
+    def _no_web_dir(cls, value: object) -> object:
+        """An empty path would mean the working directory, with database and cookies in it."""
+        return value or None
 
     @property
     def metadata_fallback_list(self) -> list[str]:

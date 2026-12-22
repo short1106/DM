@@ -82,6 +82,8 @@ class TokenService:
     """
 
     PAUSE_SECONDS = 600
+    # Shorter when it does not answer at all, because it may just be starting.
+    UNREACHABLE_SECONDS = 60
 
     def __init__(self) -> None:
         self.reset()
@@ -89,13 +91,16 @@ class TokenService:
     def reset(self) -> None:
         self.error: str | None = None
         self._failed_at = 0.0
+        self._reachable = True
 
-    def record_failure(self, message: str) -> None:
+    def record_failure(self, message: str, reachable: bool = True) -> None:
         self.error, self._failed_at = message, time.monotonic()
+        self._reachable = reachable
 
     @property
     def paused(self) -> bool:
-        return self.error is not None and (time.monotonic() - self._failed_at < self.PAUSE_SECONDS)
+        pause = self.PAUSE_SECONDS if self._reachable else self.UNREACHABLE_SECONDS
+        return self.error is not None and time.monotonic() - self._failed_at < pause
 
 
 token_service = TokenService()
@@ -115,9 +120,10 @@ class _Logger:
             raise DownloadCancelled
 
     def warning(self, message: str) -> None:
-        if "Error fetching PO Token" in message:
+        unreachable = "Error reaching GET" in message
+        if unreachable or "Error fetching PO Token" in message:
             log.warning("yt-dlp: %s", clean_message(message))
-            token_service.record_failure(clean_message(message))
+            token_service.record_failure(clean_message(message), reachable=not unreachable)
             self.youtube_args["fetch_pot"] = ["never"]
 
     def error(self, message: str) -> None: ...

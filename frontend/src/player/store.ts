@@ -33,6 +33,8 @@ interface PlayerState {
   removeEntry: (key: string) => void;
   moveEntry: (from: number, to: number) => void;
   clear: () => void;
+  play: () => void;
+  pause: () => void;
   toggle: () => void;
   next: () => void;
   previous: () => void;
@@ -116,6 +118,29 @@ export const usePlayer = create<PlayerState>((set, get) => {
     });
   };
 
+  // Phones change networks while playing, which cuts the connection in the middle of a track.
+  let lostAt = 0;
+  let attempts = 0;
+
+  /** Continue where the connection broke. Returns false when that has been tried enough. */
+  const reconnect = (entry: QueueEntry): boolean => {
+    const { currentTime, playing, index } = get();
+    if (currentTime > lostAt + 5) attempts = 0;
+    if (!playing || currentTime < 1 || attempts >= 3) return false;
+    lostAt = currentTime;
+    set({ loading: true });
+    const resume = () => {
+      if (current()?.key !== entry.key || !get().playing) return;
+      audio.src = streamUrl(entry.track.id, index, entry.track.audio_source_id);
+      audio.currentTime = lostAt;
+      start();
+    };
+    // The first attempt is immediate, because phones suspend a silent page in the background.
+    if (attempts++ === 0) resume();
+    else window.setTimeout(resume, 3000);
+    return true;
+  };
+
   const load = (index: number) => {
     const entry = get().queue[index];
     if (!entry) return;
@@ -127,6 +152,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       currentTime: 0,
       duration: entry.track.duration_ms / 1000,
     });
+    lostAt = 0;
+    attempts = 0;
     audio.src = streamUrl(entry.track.id, index, entry.track.audio_source_id);
     start();
   };
@@ -179,6 +206,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   audio.addEventListener('error', () => {
     const entry = current();
     if (!entry || !audio.hasAttribute('src')) return;
+    if (reconnect(entry)) return;
     set({ playing: false, loading: false, error: 'Der Titel konnte nicht geladen werden.' });
     void queryClient.invalidateQueries({ queryKey: keys.sources });
     // Media errors carry no response body, the server keeps the reason with the track.
@@ -286,18 +314,22 @@ export const usePlayer = create<PlayerState>((set, get) => {
       void syncQueue();
     },
 
-    toggle: () => {
+    play: () => {
       if (!current()) return;
-      if (get().playing) {
-        set({ playing: false, loading: false });
-        audio.pause();
-      } else if (audio.hasAttribute('src') && !audio.error) {
+      if (audio.hasAttribute('src') && !audio.error) {
         set({ playing: true });
         start();
       } else {
         load(get().index);
       }
     },
+
+    pause: () => {
+      set({ playing: false, loading: false });
+      audio.pause();
+    },
+
+    toggle: () => (get().playing ? get().pause() : get().play()),
 
     next: () => {
       const { index, queue, repeat } = get();
