@@ -160,3 +160,14 @@ def test_stream_limit_counts_starts_not_range_requests():
     limiter.stream_failed("a")
     with pytest.raises(RateLimited):
         limiter.start_stream("a", 20)
+
+
+def test_only_the_named_account_becomes_administrator(environment, request, signing_key):  # noqa: F811
+    environment.setenv("ADMIN_EMAIL", "Chefin@example.com")
+    environment.setenv("INVITES_REQUIRED", "true")
+    client = request.getfixturevalue("supabase")
+    stranger = bearer(token(signing_key, sub="stranger", email="fremd@example.com"))
+    boss = bearer(token(signing_key, sub="boss", email="chefin@example.com"))
+    assert client.get("/api/me", headers=stranger).status_code == 403
+    assert client.get("/api/me", headers=boss).json()["role"] == "admin"
+    assert client.get("/api/me", headers=stranger).status_code == 403

@@ -12,11 +12,17 @@ class SupabaseProvider:
     """Verifies Supabase access tokens against the project's public signing keys."""
 
     def __init__(
-        self, supabase_url: str, jwks_url: str = "", *, invites_required: bool = True
+        self,
+        supabase_url: str,
+        jwks_url: str = "",
+        *,
+        invites_required: bool = True,
+        admin_email: str = "",
     ) -> None:
         if not supabase_url:
             raise ValueError("AUTH_PROVIDER=supabase requires SUPABASE_URL")
         self._invites_required = invites_required
+        self._admin_email = admin_email
         self._issuer = f"{supabase_url.rstrip('/')}/auth/v1"
         self._jwks = jwt.PyJWKClient(
             jwks_url or f"{self._issuer}/.well-known/jwks.json", cache_keys=True, timeout=10
@@ -46,7 +52,7 @@ class SupabaseProvider:
         email = claims.get("email") or None
         name = metadata.get("full_name") or metadata.get("name") or email
         identity = User(id=claims["sub"], email=email, display_name=name, registered=False)
-        return load_account(identity, self._invites_required)
+        return load_account(identity, self._invites_required, self._admin_email)
 
     @staticmethod
     def _read_token(request: Request) -> str:

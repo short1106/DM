@@ -53,6 +53,8 @@ class Config(BaseSettings):
     supabase_anon_key: str = ""
     supabase_jwks_url: str = ""
     invites_required: bool = False
+    # Only this account can become the administrator. Empty means the first one.
+    admin_email: str = ""
 
     @field_validator("web_dir", mode="before")
     @classmethod
