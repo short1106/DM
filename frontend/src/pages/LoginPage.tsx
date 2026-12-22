@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { Logo } from '../components/Logo';
 import { errorMessage } from '../lib/api';
 
 export function LoginPage() {
@@ -26,9 +27,10 @@ export function LoginPage() {
   return (
     <main className="flex min-h-dvh items-center justify-center p-5">
       <form onSubmit={submit} className="w-full max-w-sm">
-        <img src="/icon.svg" alt="" className="mb-5 h-14 w-14" />
-        <h1 className="text-3xl font-bold">Dulidan Music</h1>
-        <p className="mb-6 mt-1 text-mist">Melde dich an, um weiterzuhören.</p>
+        <h1>
+          <Logo className="text-4xl" />
+        </h1>
+        <p className="mb-6 mt-6 text-mist">Melde dich an, um weiterzuhören.</p>
         <label className="mb-4 block text-sm">
           E-Mail
           <input

@@ -273,7 +273,7 @@ export function AdminPage() {
   if (!isAdmin) return <Empty title="Kein Zugriff">Diese Seite ist Administratoren vorbehalten.</Empty>;
   return (
     <div className="max-w-3xl">
-      <h1 className="mb-6 text-3xl font-bold">Verwaltung</h1>
+      <h1 className="mb-6 page-title">Verwaltung</h1>
       <Statistics />
       <Invites accounts={accounts.data} />
       <Accounts data={accounts.data} error={accounts.error} retry={accounts.refetch} />

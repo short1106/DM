@@ -216,7 +216,7 @@ export function SettingsPage() {
   const { data, error, refetch } = useSettings();
   return (
     <div className="max-w-xl">
-      <h1 className="mb-6 text-3xl font-bold">Einstellungen</h1>
+      <h1 className="mb-6 page-title">Einstellungen</h1>
       {user?.spotify_available && <SpotifyAccount />}
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Wiedergabe</h2>
