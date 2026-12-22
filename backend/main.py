@@ -13,11 +13,12 @@ from backend.auth import get_auth_provider
 from backend.config import get_config
 from backend.db import run_migrations
 from backend.errors import AppError
-from backend.routers import account, admin, catalog, cookies, diagnostics, playback, playlists
+from backend.routers import account, admin, catalog, cookies, diagnostics, jam, playback, playlists
 from backend.services.accounts import ensure_local_user
 from backend.services.audio import close_audio, get_audio
 from backend.services.cookies import desk, keep_signed_in
 from backend.services.health import get_health
+from backend.services.jams import close_jams
 from backend.web import mount_web_app
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -31,10 +32,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     ensure_local_user()
     # Fail at startup instead of on the first request when something is misconfigured.
     get_auth_provider()
-    schedule = asyncio.create_task(keep_signed_in(get_audio(), get_health()))
+    get_audio()
+    schedule = asyncio.create_task(keep_signed_in(get_health()))
     yield
     schedule.cancel()
     desk.close()
+    close_jams()
     close_audio()
 
 
@@ -46,7 +49,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
-for module in (account, admin, cookies, diagnostics, catalog, playlists, playback):
+for module in (account, admin, cookies, diagnostics, catalog, playlists, playback, jam):
     app.include_router(module.router)
 if web_dir := get_config().web_dir:
     mount_web_app(app, web_dir)

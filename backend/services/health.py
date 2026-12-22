@@ -11,7 +11,6 @@ LABELS = {
     "spotify": "Spotify",
     "youtube": "YouTube",
     "soundcloud": "SoundCloud",
-    "deezer_preview": "Deezer-Vorschau",
 }
 FAILURE_THRESHOLD = 3
 DEGRADED_SECONDS = 600

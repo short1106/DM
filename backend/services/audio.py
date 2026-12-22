@@ -17,8 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from backend.audio.base import AudioSource, ResolvedAudio
-from backend.audio.gate import check_file, probe
-from backend.audio.preview import PREVIEW, DeezerPreviewSource
+from backend.audio.gate import QualityRejected, check_duration, check_file, probe
 from backend.audio.slots import DownloadJob, DownloadSlots
 from backend.audio.sources import SOURCES
 from backend.config import Config, get_config, split_names
@@ -39,8 +38,8 @@ from backend.services.youtube import NetworkSettings
 log = logging.getLogger(__name__)
 
 FFMPEG_TIMEOUT = 900
-# How long a preview is used before the sources with the full track are asked again.
-PREVIEW_SECONDS = 600
+# How many recordings of one source are tried for a track.
+MAX_VERSIONS = 3
 
 
 type JobKey = tuple[int, str]
@@ -215,8 +214,6 @@ class AudioService:
         self._jobs: dict[JobKey, tuple[DownloadJob, asyncio.Task[Path]]] = {}
         self._playing: dict[str, JobKey] = {}
         self._prefetch: dict[str, tuple[tuple, asyncio.Task[None]]] = {}
-        # What plays instead of the full track, and since when.
-        self._previews: dict[int, tuple[float, ResolvedAudio]] = {}
         self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def close(self) -> None:
@@ -240,12 +237,10 @@ class AudioService:
                 track.resolve_score = None
                 track.resolve_error = track.resolve_error_source = None
                 track.resolve_retryable = False
-                track.is_preview = False
                 track.cached_path = None
             return track
 
         track = await asyncio.to_thread(store)
-        self._previews.pop(track_id, None)
         for audio_format in FORMATS:
             self._jobs.pop((track_id, audio_format), None)
         self._stop_prefetching()
@@ -305,7 +300,9 @@ class AudioService:
         """Load a track. Listings can lack the ISRC, so fetch it when it is missing."""
         with session_scope() as db:
             track = get_track(db, track_id)
-        if track.isrc or not track.source_id or not self._catalog.provider(track.source).has_isrc:
+        if track.isrc or not track.source_id or track.source in SOURCES:
+            return track
+        if not self._catalog.provider(track.source).has_isrc:
             return track
         try:
             details = self._catalog.track(make_ref(track.source, track.source_id))
@@ -315,18 +312,9 @@ class AudioService:
         with session_scope() as db:
             return upsert_tracks(db, [details])[0]
 
-    def forget_previews(self) -> None:
-        """Ask the sources with full tracks again, because something about them has changed."""
-        self._previews.clear()
-
     def _cached(self, track_id: int, audio_format: AudioFormat) -> Path | None:
         with session_scope() as db:
             track = get_track(db, track_id)
-        if track.is_preview:
-            since, preview = self._previews.get(track_id, (None, None))
-            if since is not None and time.monotonic() - since < PREVIEW_SECONDS:
-                return self.cache.get(preview.key, audio_format)
-            return None
         if not track.audio_source:
             return None
         resolved = ResolvedAudio(track.audio_source, track.audio_source_id)
@@ -340,9 +328,7 @@ class AudioService:
     ) -> Path:
         """Walk through the audio chain until a source delivers."""
         track = await asyncio.to_thread(self._load, track_id)
-        # A final failure stands, unless the preview has not been tried yet.
-        previewable = PREVIEW in options.chain and track.resolve_error_source != PREVIEW
-        if track.resolve_state == "failed" and not track.resolve_retryable and not previewable:
+        if track.resolve_state == "failed" and not track.resolve_retryable:
             raise ResolveFailed(track.resolve_error or "Keine passende Version gefunden.")
         meta = TrackMeta(
             source=track.source,
@@ -355,23 +341,22 @@ class AudioService:
         )
         stored = (
             ResolvedAudio(track.audio_source, track.audio_source_id, score=track.resolve_score)
-            if track.audio_source and track.audio_source != PREVIEW
+            if track.audio_source
             else None
         )
         # A version chosen by hand has a source but no score. It is final and skips the gate.
         manual = stored is not None and stored.score is None
         chain = [name for name in options.chain if not stored or name != stored.source]
         if stored:
-            rest = [name for name in chain if name == PREVIEW] if manual else chain
-            chain = [stored.source, *rest]
+            chain = [stored.source, *([] if manual else chain)]
 
         failures: list[tuple[str, AppError]] = []
         for name in chain:
-            source = self._source(name, options.network, audio_format)
+            source = SOURCES[name](options.network, audio_format.selector)
             known = stored if stored and stored.source == name else None
             try:
                 resolved, path = await self._try_source(
-                    source, meta, known, manual or name == PREVIEW, track_id, user_id, audio_format
+                    source, meta, known, manual, track_id, user_id, audio_format
                 )
             except AppError as error:
                 log.info("Track %s: %s failed: %s", track_id, name, error.message)
@@ -382,29 +367,18 @@ class AudioService:
                     self._health.record_failure(name, error.message)
                 continue
             self._health.record_success(name)
-            if name == PREVIEW:
-                self._previews[track_id] = (time.monotonic(), resolved)
-                await asyncio.to_thread(
-                    self._record_preview, track_id, track.audio_source_id, resolved, path, failures
-                )
-            else:
-                self._previews.pop(track_id, None)
-                await asyncio.to_thread(self._record_success, track_id, resolved, path)
+            await asyncio.to_thread(self._record_success, track_id, resolved, path)
             return path
 
-        name, error = failures[-1]
+        # A source that could not answer says more than another one that found nothing.
+        name, error = next(
+            (entry for entry in failures if not isinstance(entry[1], ResolveFailed)), failures[-1]
+        )
         final = all(isinstance(failure, ResolveFailed) for _, failure in failures)
         await asyncio.to_thread(
             self._record_failure, track_id, track.audio_source_id, name, error, not final
         )
         raise error
-
-    def _source(
-        self, name: str, network: NetworkSettings, audio_format: AudioFormat
-    ) -> AudioSource:
-        if name == PREVIEW:
-            return DeezerPreviewSource(self._catalog.provider("deezer"))
-        return SOURCES[name](network, audio_format.selector)
 
     async def _try_source(
         self,
@@ -422,13 +396,38 @@ class AudioService:
                 f"{self._health.last_error(source.name) or ''}".strip()
             )
         resolved = known or await source.resolve(meta)
+        skipped: set[str] = set()
+        while True:
+            try:
+                return await self._load_version(
+                    source, resolved, meta, ungated, track_id, user_id, audio_format
+                )
+            except (QualityRejected, DownloadFailed) as error:
+                # Another upload may do when this one is blocked, removed or poor.
+                other = isinstance(error, QualityRejected) or error.gone
+                skipped.add(resolved.source_id)
+                if ungated or not other or len(skipped) >= MAX_VERSIONS:
+                    raise
+                try:
+                    resolved = await source.resolve(meta, frozenset(skipped))
+                except ResolveFailed:
+                    raise error from None
+
+    async def _load_version(
+        self,
+        source: AudioSource,
+        resolved: ResolvedAudio,
+        meta: TrackMeta,
+        ungated: bool,
+        track_id: int,
+        user_id: str,
+        audio_format: AudioFormat,
+    ) -> tuple[ResolvedAudio, Path]:
         try:
             async with self._lock(f"{resolved.key}/{audio_format.name}"):
                 if path := await asyncio.to_thread(self.cache.get, resolved.key, audio_format):
                     return resolved, path
-                path = await self._download(
-                    source, resolved, None if ungated else meta, user_id, audio_format
-                )
+                path = await self._download(source, resolved, meta, ungated, user_id, audio_format)
                 return resolved, path
         except AppError:
             raise
@@ -447,7 +446,8 @@ class AudioService:
         self,
         source: AudioSource,
         resolved: ResolvedAudio,
-        meta: TrackMeta | None,
+        meta: TrackMeta,
+        ungated: bool,
         user_id: str,
         audio_format: AudioFormat,
     ) -> Path:
@@ -459,8 +459,11 @@ class AudioService:
                     async for chunk in chunks:
                         await asyncio.to_thread(file.write, chunk)
             info = await probe(original)
-            if meta:
+            if not ungated:
                 check_file(meta, source.name, info)
+            elif meta.source == source.name:
+                # An upload found by searching. SoundCloud serves excerpts of paid tracks.
+                check_duration(meta, info.duration_ms, LABELS[source.name])
             converted = workdir / audio_format.filename
             await _convert(original, converted, audio_format, info.codec)
             size = converted.stat().st_size
@@ -488,45 +491,10 @@ class AudioService:
             track = get_track(db, track_id)
             if track.audio_source_id != known_id:
                 return
-            track.is_preview = False
             track.resolve_state = "failed"
             track.resolve_error = error.message
             track.resolve_error_source = name
             track.resolve_retryable = retryable
-
-    @staticmethod
-    def _record_preview(
-        track_id: int,
-        known_id: str | None,
-        resolved: ResolvedAudio,
-        path: Path,
-        failures: list[tuple[str, AppError]],
-    ) -> None:
-        """Mark the track as a preview and keep the reason why it is not more than that.
-
-        YouTube carries most of the playback, so its reason comes first when it has one.
-        """
-        name, error = next((f for f in failures if f[0] == "youtube"), (None, None))
-        if error is None and failures:
-            name, error = failures[-1]
-        with session_scope() as db:
-            track = get_track(db, track_id)
-            if track.audio_source_id != known_id:
-                return
-            chosen_by_hand = track.audio_source not in (None, PREVIEW) and (
-                track.resolve_score is None
-            )
-            if not chosen_by_hand:
-                track.audio_source = resolved.source
-                track.audio_source_id = resolved.source_id
-                track.youtube_id = None
-                track.resolve_score = None
-            track.resolve_state = "manual" if chosen_by_hand else "ok"
-            track.resolve_error = error.message if error else None
-            track.resolve_error_source = name
-            track.resolve_retryable = True
-            track.is_preview = True
-            track.cached_path = str(path)
 
     @staticmethod
     def _record_success(track_id: int, resolved: ResolvedAudio, path: Path) -> None:
@@ -536,9 +504,7 @@ class AudioService:
                 resolved.source,
                 resolved.source_id,
             )
-            chosen_by_hand = (
-                track.audio_source not in (None, PREVIEW) and track.resolve_score is None
-            )
+            chosen_by_hand = track.audio_source is not None and track.resolve_score is None
             if chosen_by_hand and not same:
                 return
             if not same:
@@ -549,7 +515,6 @@ class AudioService:
             track.resolve_state = "manual" if track.resolve_score is None else "ok"
             track.resolve_error = track.resolve_error_source = None
             track.resolve_retryable = False
-            track.is_preview = False
             track.cached_path = str(path)
 
     # --- Prefetch -----------------------------------------------------------------------------
@@ -560,16 +525,24 @@ class AudioService:
         self._prefetch.clear()
 
     async def prefetch_after(
-        self, user_id: str, track_id: int, position: int, user_agent: str
+        self,
+        user_id: str,
+        track_id: int,
+        position: int,
+        user_agent: str,
+        shared: list[int] | None = None,
     ) -> None:
         """Prepare the tracks that follow the playing one in the user's queue.
 
-        `position` is a hint that disambiguates tracks queued more than once.
+        `position` is a hint that disambiguates tracks queued more than once. `shared` is the
+        queue of a jam, which takes the place of the user's own.
         """
 
         def read() -> tuple[dict[str, str], SourceOptions, list[int]]:
             with session_scope() as db:
                 settings = read_settings(db, user_id)
+                if shared is not None:
+                    return settings, source_options(db, settings), shared
                 query = (
                     select(QueueItem.track_id)
                     .where(QueueItem.user_id == user_id)

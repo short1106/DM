@@ -2,9 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,7 +22,7 @@ class Config(BaseSettings):
 
     metadata_provider: Literal["deezer", "itunes", "spotify"] = "deezer"
     metadata_fallback: str = "itunes"
-    audio_chain: str = "youtube,soundcloud,deezer_preview"
+    audio_chain: str = "youtube,soundcloud"
     # Service that creates PO tokens for the yt-dlp plugin. Downloads also work without it.
     youtube_pot_url: str = "http://127.0.0.1:4416"
 
@@ -48,12 +48,22 @@ class Config(BaseSettings):
     supabase_anon_key: str = ""
     supabase_jwks_url: str = ""
     invites_required: bool = True
+    # The account that administers the server. Without it, the first one to sign in does.
+    admin_email: str = ""
+    # Set when the app is on the internet, see `docker-compose.yml`.
+    public_domain: str = ""
 
     @field_validator("web_dir", mode="before")
     @classmethod
     def _no_web_dir(cls, value: object) -> object:
         """An empty path would mean the working directory, with database and cookies in it."""
         return value or None
+
+    @model_validator(mode="after")
+    def _no_public_server_without_accounts(self) -> Self:
+        if self.public_domain and self.auth_provider == "local":
+            raise ValueError("PUBLIC_DOMAIN needs accounts, set AUTH_PROVIDER=supabase")
+        return self
 
     @property
     def metadata_fallback_list(self) -> list[str]:

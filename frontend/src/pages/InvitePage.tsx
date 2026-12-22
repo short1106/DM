@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { rememberedPath } from '../lib/returnTo';
 
 const PENDING_KEY = 'dulidan.invite';
 
@@ -21,7 +22,7 @@ export function InvitePage() {
   });
 
   if (signedOut) return <Navigate to="/login" replace />;
-  if (user && !needsInvite) return <Navigate to="/suche" replace />;
+  if (user && !needsInvite) return <Navigate to={rememberedPath()} replace />;
   return (
     <main className="flex min-h-dvh items-center justify-center p-5">
       <form

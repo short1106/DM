@@ -13,6 +13,8 @@ from backend.services.resolver import channel_matches_artist
 
 MAX_DEVIATION_MS = 5_000
 MIN_BITRATE = 96_000
+# What a recording reaches without points for its channel, see `resolver.score_video`.
+EXACT_SCORE = 60
 
 
 class QualityRejected(ResolveFailed):
@@ -26,23 +28,28 @@ class AudioInfo:
     bitrate: int
 
 
-def _check_duration(meta: TrackMeta, duration_ms: int | None, label: str) -> None:
+def check_duration(meta: TrackMeta, duration_ms: int | None, label: str) -> None:
     if duration_ms is None or abs(duration_ms - meta.duration_ms) > MAX_DEVIATION_MS:
         raise QualityRejected(f"Die Version von {label} hat nicht die passende Länge.")
 
 
-def check_listing(meta: TrackMeta, resolved: ResolvedAudio) -> None:
+def check_listing(meta: TrackMeta, resolved: ResolvedAudio, *, allow_others: bool = False) -> None:
     """First pass, on what the source claims before anything is downloaded."""
     label = LABELS[resolved.source]
-    _check_duration(meta, resolved.duration_ms, label)
-    if not channel_matches_artist(resolved.uploader, meta.artist):
+    check_duration(meta, resolved.duration_ms, label)
+    by_artist = channel_matches_artist(resolved.uploader, meta.artist)
+    # Uploads by others count if everything else fits: length, full title and named artist.
+    exact = (resolved.score or 0) >= EXACT_SCORE and channel_matches_artist(
+        resolved.title, meta.artist
+    )
+    if not by_artist and not (allow_others and exact):
         raise QualityRejected(f"Bei {label} gibt es keine passende Version vom Interpreten.")
 
 
 def check_file(meta: TrackMeta, source: str, info: AudioInfo) -> None:
     """Second pass, on the downloaded file. Catches previews and low-quality streams."""
     label = LABELS[source]
-    _check_duration(meta, info.duration_ms, label)
+    check_duration(meta, info.duration_ms, label)
     if info.bitrate < MIN_BITRATE:
         raise QualityRejected(
             f"Die Version von {label} hat nur {info.bitrate // 1000} kbit/s, "

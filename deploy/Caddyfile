@@ -1,0 +1,16 @@
+# The way in from the internet: HTTPS with a certificate that Caddy gets and renews by itself.
+{
+	log default {
+		format filter {
+			# Stream URLs can carry a token.
+			request>uri query {
+				replace access_token REDACTED
+			}
+		}
+	}
+}
+
+{$PUBLIC_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy frontend:80
+}

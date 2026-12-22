@@ -30,7 +30,6 @@ class TrackOut(Row):
     resolve_state: Literal["pending", "ok", "failed", "manual"]
     resolve_error: str | None
     resolve_error_source: str | None
-    is_preview: bool
 
 
 class AlbumOut(BaseModel):
@@ -272,3 +271,83 @@ class DiagnosisOut(Row):
     # yt-dlp's own words when the service answers but creates no token.
     po_token_error: str | None
     stages: list[DiagnosisStage]
+
+
+# --- Jam --------------------------------------------------------------------------------------
+
+
+JamTracks = Annotated[list[int], Field(min_length=1, max_length=500)]
+
+
+class JamCreate(BaseModel):
+    track_ids: Annotated[list[int], Field(max_length=1000)] = []
+    index: int = Field(default=0, ge=0)
+    position: float = Field(default=0, ge=0, allow_inf_nan=False)
+    playing: bool = False
+
+
+class JamUpdate(BaseModel):
+    guests_control: bool
+
+
+class JamAdd(BaseModel):
+    track_ids: JamTracks
+    where: Literal["end", "next", "now"] = "end"
+
+
+class JamEntryRef(BaseModel):
+    entry_id: int
+
+
+class JamMove(BaseModel):
+    to: int = Field(ge=0)
+
+
+class JamSeek(BaseModel):
+    position: float = Field(ge=0, allow_inf_nan=False)
+
+
+class JamMemberOut(BaseModel):
+    name: str
+    is_host: bool
+    is_me: bool
+
+
+class JamEntryOut(BaseModel):
+    id: int
+    track: TrackOut
+    # Null when that person has left.
+    added_by: str | None
+    mine: bool
+
+
+class JamPreview(BaseModel):
+    code: str
+    host: str
+    member_count: int
+
+
+class JamOut(BaseModel):
+    code: str
+    version: int
+    is_host: bool
+    can_control: bool
+    guests_control: bool
+    members: list[JamMemberOut]
+    entries: list[JamEntryOut]
+    index: int
+    playing: bool
+    # False while the first device is still loading, the position stands still until then.
+    started: bool
+    position: float
+
+
+# --- Sign-in ----------------------------------------------------------------------------------
+
+
+class AuthConfigOut(BaseModel):
+    """What the web app needs to sign people in. All of it is public."""
+
+    provider: Literal["local", "supabase"]
+    supabase_url: str
+    supabase_key: str

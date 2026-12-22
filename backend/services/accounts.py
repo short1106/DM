@@ -39,26 +39,30 @@ def _create(db: Session, identity: User, role: str) -> UserRow:
     return row
 
 
-def load_account(identity: User, invites_required: bool) -> User:
+def load_account(identity: User, invites_required: bool, admin_email: str = "") -> User:
     """Look up a verified identity.
 
-    The first account ever becomes the administrator. Everybody after that needs an invite and
-    comes back with `registered=False` until they have used one.
+    The first account ever becomes the administrator, or the one with `admin_email` if that is
+    set. Everybody else needs an invite and comes back with `registered=False` until they have
+    used one.
     """
+    appointed = bool(admin_email) and (identity.email or "").lower() == admin_email.lower()
     with session_scope() as db:
         row = db.get(UserRow, identity.id)
         if row is not None:
             if identity.email and row.email != identity.email:
                 row.email = identity.email
+            if appointed:
+                row.role = "admin"
             return _as_user(row)
 
     with _lock, session_scope() as db:
         if row := db.get(UserRow, identity.id):
             return _as_user(row)
         others = select(func.count()).select_from(UserRow).where(UserRow.id != LOCAL_USER_ID)
-        first = not db.scalar(others)
-        if first or not invites_required:
-            return _as_user(_create(db, identity, "admin" if first else "user"))
+        admin = appointed if admin_email else not db.scalar(others)
+        if admin or not invites_required:
+            return _as_user(_create(db, identity, "admin" if admin else "user"))
     return identity
 
 

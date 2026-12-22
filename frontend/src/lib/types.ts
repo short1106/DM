@@ -16,8 +16,6 @@ export interface Track {
   resolve_state: 'pending' | 'ok' | 'failed' | 'manual';
   resolve_error: string | null;
   resolve_error_source: string | null;
-  /** Only a 30 second excerpt plays, `resolve_error` says why. */
-  is_preview: boolean;
 }
 
 export interface Album {
@@ -178,4 +176,38 @@ export interface Stats {
   download_slots: number;
   sources: Source[];
   heartbeat: Heartbeat | null;
+}
+
+export interface AuthConfig {
+  provider: 'local' | 'supabase';
+  supabase_url: string;
+  supabase_key: string;
+}
+
+export interface JamEntry {
+  id: number;
+  track: Track;
+  added_by: string | null;
+  mine: boolean;
+}
+
+export interface Jam {
+  code: string;
+  version: number;
+  is_host: boolean;
+  can_control: boolean;
+  guests_control: boolean;
+  members: { name: string; is_host: boolean; is_me: boolean }[];
+  entries: JamEntry[];
+  index: number;
+  playing: boolean;
+  /** False while the first device is still loading, the position stands still until then. */
+  started: boolean;
+  position: number;
+}
+
+export interface JamInvitation {
+  code: string;
+  host: string;
+  member_count: number;
 }

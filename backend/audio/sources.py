@@ -29,27 +29,34 @@ class _YtDlpSource:
     def __init__(self, network: NetworkSettings, format_selector: str) -> None:
         self._network = network
         self._selector = format_selector
+        self._candidates: list[resolver.Candidate] | None = None
 
-    async def resolve(self, meta: TrackMeta) -> ResolvedAudio:
+    async def resolve(self, meta: TrackMeta, skip: frozenset[str] = frozenset()) -> ResolvedAudio:
         """Return the best candidate that reaches the score and passes the quality gate."""
-        loop = asyncio.get_running_loop()
-        candidates = await loop.run_in_executor(
-            _threads, lambda: type(self)._find(meta, self._network)
-        )
+        if self._candidates is None:
+            loop = asyncio.get_running_loop()
+            self._candidates = await loop.run_in_executor(
+                _threads, lambda: type(self)._find(meta, self._network)
+            )
+        accepted = [
+            candidate
+            for candidate in self._candidates
+            if resolver.best_match([candidate]) and candidate.video.id not in skip
+        ]
         rejection: QualityRejected | None = None
-        for candidate in candidates:
-            if resolver.best_match([candidate]) is None:
-                break
+        # What the artist published comes first, exact uploads by others second.
+        for candidate, allow_others in [(c, others) for others in (False, True) for c in accepted]:
             video = candidate.video
             resolved = ResolvedAudio(
                 source=self.name,
                 source_id=video.id,
                 uploader=video.channel,
+                title=video.title,
                 duration_ms=round(video.duration_s * 1000) if video.duration_s else None,
                 score=candidate.score,
             )
             try:
-                check_listing(meta, resolved)
+                check_listing(meta, resolved, allow_others=allow_others)
                 return resolved
             except QualityRejected as error:
                 rejection = rejection or error

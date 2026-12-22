@@ -1,12 +1,27 @@
 import { create } from 'zustand';
 import { api, streamUrl } from '../lib/api';
 import { keys, queryClient } from '../lib/queries';
-import type { ListItem, Track } from '../lib/types';
+import { toast } from '../lib/toast';
+import type { Jam, ListItem, Track } from '../lib/types';
 
 export interface QueueEntry {
   /** Stable across reordering, tracks can be queued more than once. */
   key: string;
   track: Track;
+}
+
+/** How the player talks to the jam it takes part in, see `jam.ts`. */
+export interface JamRemote {
+  play: () => void;
+  pause: () => void;
+  seek: (seconds: number) => void;
+  jump: (key: string) => void;
+  add: (tracks: Track[], where: 'end' | 'next' | 'now') => void;
+  remove: (key: string) => void;
+  move: (key: string, to: number) => void;
+  ready: (key: string) => void;
+  finished: (key: string) => void;
+  failed: (key: string) => void;
 }
 
 export type Repeat = 'off' | 'all' | 'one';
@@ -24,6 +39,9 @@ interface PlayerState {
   error: string | null;
   /** Queue order from before shuffling, null while shuffle is off. */
   unshuffled: QueueEntry[] | null;
+  /** Set while listening together. The queue then mirrors the one of the server. */
+  jam: Jam | null;
+  remote: JamRemote | null;
 
   restore: () => Promise<void>;
   playTracks: (tracks: Track[], start?: number) => void;
@@ -44,6 +62,10 @@ interface PlayerState {
   cycleRepeat: () => void;
   replaceTrack: (track: Track) => void;
   reset: () => void;
+  applyJam: (jam: Jam, remote: JamRemote) => void;
+  leaveJam: () => void;
+  /** Has to be called from a tap, phones allow sound later on only then. */
+  unlock: () => void;
 }
 
 const PREFERENCES_KEY = 'dulidan.player';
@@ -68,6 +90,14 @@ const preferences = loadPreferences();
 const audio = new Audio();
 audio.preload = 'auto';
 audio.volume = preferences.volume;
+
+// 0.05 seconds of silence.
+const SILENCE = `data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACA${'gICA'.repeat(133)}`;
+/** How many unavailable tracks in a row are skipped before giving up. */
+const MAX_SKIPS = 5;
+/** Devices in a jam may be apart by this many seconds before one of them jumps. */
+const MAX_DRIFT = 0.8;
+const DRIFT_CHECK_MS = 4000;
 
 let entryCount = 0;
 const toEntry = (track: Track): QueueEntry => ({ key: `q${entryCount++}`, track });
@@ -114,8 +144,33 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const start = () => {
     audio.play().catch((error: DOMException) => {
       // A newer load supersedes the pending play() call, that is not a failure.
-      if (error.name !== 'AbortError') set({ playing: false, loading: false });
+      if (error.name === 'AbortError') return;
+      // Without a tap on this page, the browser refuses. The play button then joins in.
+      if (error.name === 'NotAllowedError') pausedHere = true;
+      set({ playing: false, loading: false });
     });
+  };
+
+  // --- Jam ---------------------------------------------------------------------------------
+  // The server owns the clock. `receivedAt` is when its position was true.
+
+  let receivedAt = 0;
+  let checkedAt = 0;
+  // Stopped on this device only, for example by a phone call or by a guest without controls.
+  let pausedHere = false;
+  let unlocking = false;
+
+  const jamPosition = (jam: Jam) =>
+    jam.position + (jam.playing && jam.started ? (Date.now() - receivedAt) / 1000 : 0);
+
+  /** Jump to where the others are, if this device is too far off. */
+  const align = (jam: Jam, tolerance = MAX_DRIFT) => {
+    if (audio.readyState < 1) return;
+    const target = jamPosition(jam);
+    if (Number.isFinite(audio.duration) && target > audio.duration - 0.5) return;
+    if (Math.abs(audio.currentTime - target) <= tolerance) return;
+    checkedAt = Date.now();
+    audio.currentTime = target;
   };
 
   // Phones change networks while playing, which cuts the connection in the middle of a track.
@@ -141,7 +196,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
     return true;
   };
 
-  const load = (index: number) => {
+  // Tracks that nobody asked for by hand are skipped if they are not available.
+  let automatic = false;
+  let skipped = 0;
+
+  const load = (index: number, isAutomatic = false) => {
     const entry = get().queue[index];
     if (!entry) return;
     set({
@@ -154,6 +213,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
     });
     lostAt = 0;
     attempts = 0;
+    automatic = isAutomatic;
+    if (!isAutomatic) skipped = 0;
+    pausedHere = false;
+    unlocking = false;
     audio.src = streamUrl(entry.track.id, index, entry.track.audio_source_id);
     start();
   };
@@ -165,19 +228,40 @@ export const usePlayer = create<PlayerState>((set, get) => {
     set({ playing: false, loading: false, currentTime: 0, error: null });
   };
 
-  audio.addEventListener('playing', () => set({ playing: true, loading: false, error: null }));
+  audio.addEventListener('playing', () => {
+    if (unlocking) return;
+    skipped = 0;
+    set({ playing: true, loading: false, error: null });
+    const { jam, remote } = get();
+    const entry = current();
+    if (!jam?.playing || !entry) return;
+    if (jam.started) align(jam);
+    else remote?.ready(entry.key);
+  });
   audio.addEventListener('waiting', () => set({ loading: true }));
   audio.addEventListener('canplay', () => set({ loading: false }));
   audio.addEventListener('pause', () => {
     // Changing the source also pauses, `loading` tells the two apart.
-    if (!audio.ended && !get().loading) set({ playing: false });
+    if (unlocking || audio.ended || get().loading) return;
+    if (get().jam?.playing) pausedHere = true;
+    set({ playing: false });
   });
-  audio.addEventListener('timeupdate', () => set({ currentTime: audio.currentTime }));
+  audio.addEventListener('timeupdate', () => {
+    if (unlocking) return;
+    set({ currentTime: audio.currentTime });
+    const { jam, playing } = get();
+    if (!jam?.playing || !jam.started || !playing || audio.seeking || Date.now() - checkedAt < DRIFT_CHECK_MS) return;
+    checkedAt = Date.now();
+    align(jam);
+  });
   audio.addEventListener('durationchange', () => {
-    if (Number.isFinite(audio.duration)) set({ duration: audio.duration });
+    if (!unlocking && Number.isFinite(audio.duration)) set({ duration: audio.duration });
   });
   audio.addEventListener('loadedmetadata', () => {
-    // Only now the server knows which version plays, and whether it is just a preview.
+    const { jam } = get();
+    if (unlocking) return;
+    if (jam) align(jam);
+    // Only now the server knows which version plays.
     const id = current()?.track.id;
     if (id === undefined) return;
     api
@@ -185,27 +269,30 @@ export const usePlayer = create<PlayerState>((set, get) => {
       .then((track) => {
         const swap = (entry: QueueEntry) => (entry.track.id === id ? { ...entry, track } : entry);
         set(({ queue, unshuffled }) => ({ queue: queue.map(swap), unshuffled: unshuffled && unshuffled.map(swap) }));
-        if (track.is_preview) void queryClient.invalidateQueries({ queryKey: keys.sources });
       })
       // Playback goes on, only the label would be missing until the next track.
       .catch(() => undefined);
   });
   audio.addEventListener('ended', () => {
-    const { repeat, index, queue } = get();
-    if (repeat === 'one') {
+    if (unlocking) return;
+    const { repeat, index, queue, remote } = get();
+    if (remote) {
+      set({ loading: true });
+      remote.finished(queue[index].key);
+    } else if (repeat === 'one') {
       audio.currentTime = 0;
       start();
     } else if (index + 1 < queue.length) {
-      load(index + 1);
+      load(index + 1, true);
     } else if (repeat === 'all') {
-      load(0);
+      load(0, true);
     } else {
       set({ playing: false, loading: false });
     }
   });
   audio.addEventListener('error', () => {
     const entry = current();
-    if (!entry || !audio.hasAttribute('src')) return;
+    if (unlocking || !entry || !audio.hasAttribute('src')) return;
     if (reconnect(entry)) return;
     set({ playing: false, loading: false, error: 'Der Titel konnte nicht geladen werden.' });
     void queryClient.invalidateQueries({ queryKey: keys.sources });
@@ -214,7 +301,17 @@ export const usePlayer = create<PlayerState>((set, get) => {
       .get<Track>(`/tracks/${entry.track.id}`)
       .then((track) => {
         get().replaceTrack(track);
-        if (current()?.key === entry.key && track.resolve_error) set({ error: track.resolve_error });
+        if (current()?.key !== entry.key) return;
+        if (track.resolve_error) set({ error: track.resolve_error });
+        const { index, queue, remote } = get();
+        if (track.resolve_state !== 'failed') return;
+        if (remote) {
+          remote.failed(entry.key);
+        } else if (automatic && index + 1 < queue.length && skipped < MAX_SKIPS) {
+          skipped++;
+          toast(`„${track.title}“ ist gerade nicht verfügbar und wird übersprungen.`, 'error');
+          load(index + 1, true);
+        }
       })
       .catch((error: Error) => {
         if (current()?.key === entry.key) set({ error: error.message });
@@ -233,10 +330,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
     repeat: preferences.repeat,
     error: null,
     unshuffled: null,
+    jam: null,
+    remote: null,
 
     restore: async () => {
       const items = await api.get<ListItem[]>('/queue');
-      if (get().queue.length || !items.length) return;
+      if (get().jam || get().queue.length || !items.length) return;
       const queue = items.map((item) => toEntry(item.track));
       const index = Math.min(loadPreferences().index, queue.length - 1);
       set({
@@ -249,6 +348,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     playTracks: (tracks, startAt) => {
       if (!tracks.length) return;
+      const { jam, remote } = get();
+      if (jam && remote) {
+        // A tapped track joins the queue alone, a whole playlist comes as a whole.
+        const chosen = startAt === undefined ? tracks : [tracks[startAt]];
+        remote.add(chosen, jam.can_control ? 'now' : 'end');
+        if (!jam.can_control) toast('Zum Jam hinzugefügt');
+        return;
+      }
       const entries = tracks.map(toEntry);
       if (get().shuffle) {
         const first = entries[startAt ?? Math.floor(Math.random() * entries.length)];
@@ -263,6 +370,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     playNext: (tracks) => {
+      if (get().remote) return get().remote?.add(tracks, 'next');
       const { queue, index, unshuffled } = get();
       const entries = tracks.map(toEntry);
       const at = queue.length ? index + 1 : 0;
@@ -274,15 +382,21 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     enqueue: (tracks) => {
+      if (get().remote) return get().remote?.add(tracks, 'end');
       const { queue, unshuffled } = get();
       const entries = tracks.map(toEntry);
       set({ queue: [...queue, ...entries], unshuffled: unshuffled && [...unshuffled, ...entries] });
       void syncQueue();
     },
 
-    jumpTo: load,
+    jumpTo: (index) => {
+      const { queue, remote } = get();
+      if (remote) remote.jump(queue[index].key);
+      else load(index);
+    },
 
     removeEntry: (key) => {
+      if (get().remote) return get().remote?.remove(key);
       const { queue, index, unshuffled, playing } = get();
       const at = queue.findIndex((entry) => entry.key === key);
       if (at < 0) return;
@@ -305,7 +419,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const reordered = [...queue];
       reordered.splice(to, 0, ...reordered.splice(from, 1));
       set({ queue: reordered, index: Math.max(0, reordered.findIndex((entry) => entry.key === playingKey)) });
-      void syncQueue();
+      const { remote } = get();
+      if (remote) remote.move(reordered[to].key, to);
+      else void syncQueue();
     },
 
     clear: () => {
@@ -315,7 +431,19 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     play: () => {
-      if (!current()) return;
+      const { jam, remote } = get();
+      const entry = current();
+      if (!entry) return;
+      if (jam && remote) {
+        pausedHere = false;
+        if (!jam.playing) {
+          if (jam.can_control) remote.play();
+          else toast('Die Wiedergabe steuert, wer den Jam gestartet hat.');
+          return;
+        }
+        if (!audio.hasAttribute('src') || audio.error) return load(get().index);
+        align(jam);
+      }
       if (audio.hasAttribute('src') && !audio.error) {
         set({ playing: true });
         start();
@@ -325,6 +453,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     pause: () => {
+      const { jam, remote } = get();
+      if (jam?.can_control) return remote?.pause();
+      if (jam) pausedHere = true;
       set({ playing: false, loading: false });
       audio.pause();
     },
@@ -332,20 +463,28 @@ export const usePlayer = create<PlayerState>((set, get) => {
     toggle: () => (get().playing ? get().pause() : get().play()),
 
     next: () => {
-      const { index, queue, repeat } = get();
-      if (index + 1 < queue.length) load(index + 1);
-      else if (repeat === 'all') load(0);
+      const { index, queue, repeat, remote } = get();
+      if (remote) {
+        if (index + 1 < queue.length) remote.jump(queue[index + 1].key);
+      } else if (index + 1 < queue.length) load(index + 1, true);
+      else if (repeat === 'all') load(0, true);
     },
 
     previous: () => {
-      const { index, queue, repeat } = get();
-      if (audio.currentTime > 3 || (index === 0 && repeat !== 'all')) get().seek(0);
+      const { index, queue, repeat, remote } = get();
+      if (remote) {
+        if (audio.currentTime > 3 || index === 0) remote.seek(0);
+        else remote.jump(queue[index - 1].key);
+      } else if (audio.currentTime > 3 || (index === 0 && repeat !== 'all')) get().seek(0);
       else load(index > 0 ? index - 1 : queue.length - 1);
     },
 
     seek: (seconds) => {
       if (!audio.hasAttribute('src')) return;
       const target = Math.max(0, Math.min(seconds, get().duration));
+      const { jam, remote } = get();
+      if (jam && !jam.can_control) return;
+      remote?.seek(target);
       audio.currentTime = target;
       set({ currentTime: target });
     },
@@ -394,7 +533,58 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     reset: () => {
       stop();
-      set({ queue: [], index: 0, duration: 0, unshuffled: null });
+      set({ queue: [], index: 0, duration: 0, unshuffled: null, jam: null, remote: null });
+    },
+
+    applyJam: (jam, remote) => {
+      const before = get();
+      const playingEntry = current();
+      const queue = jam.entries.map(({ id, track }) => ({ key: String(id), track }));
+      const entry = queue[jam.index] as QueueEntry | undefined;
+      const hasAudio = audio.hasAttribute('src') && !audio.error && !unlocking;
+      // Whoever starts a jam keeps on playing without an interruption.
+      const same =
+        hasAudio && (before.jam ? playingEntry?.key === entry?.key : playingEntry?.track.id === entry?.track.id);
+      receivedAt = Date.now();
+      if (!before.jam) pausedHere = false;
+      set({ jam, remote, queue, index: jam.index, unshuffled: null });
+      if (!entry) return stop();
+      if (jam.playing && !pausedHere) {
+        if (!same) return load(jam.index);
+        align(jam);
+        if (audio.paused) {
+          set({ playing: true, loading: true });
+          start();
+        } else if (!jam.started) {
+          remote.ready(entry.key);
+        }
+        return;
+      }
+      if (!jam.playing) {
+        audio.pause();
+        pausedHere = false;
+      }
+      if (!same) {
+        // Loaded by the next press of the play button.
+        stop();
+        set({ duration: entry.track.duration_ms / 1000, currentTime: jamPosition(jam) });
+      } else {
+        set({ playing: false, loading: false });
+        align(jam, 0.1);
+      }
+    },
+
+    leaveJam: () => {
+      get().reset();
+      // Back to the own queue, which was left alone in the meantime.
+      get().restore().catch(() => undefined);
+    },
+
+    unlock: () => {
+      if (audio.hasAttribute('src')) return;
+      unlocking = true;
+      audio.src = SILENCE;
+      audio.play().catch(() => undefined);
     },
   };
 });
@@ -407,7 +597,9 @@ usePlayer.subscribe((state, previous) => {
     repeat !== previous.repeat ||
     index !== previous.index
   ) {
-    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ volume, shuffle, repeat, index }));
+    // In a jam the index belongs to the shared queue.
+    const own = state.jam ? loadPreferences().index : index;
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ volume, shuffle, repeat, index: own }));
   }
 });
 

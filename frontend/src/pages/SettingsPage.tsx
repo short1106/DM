@@ -89,10 +89,9 @@ function CookieHelp() {
 }
 
 const CHAINS = [
-  { value: 'youtube,soundcloud,deezer_preview', label: 'YouTube, dann SoundCloud, sonst Vorschau' },
-  { value: 'soundcloud,youtube,deezer_preview', label: 'SoundCloud, dann YouTube, sonst Vorschau' },
-  { value: 'youtube,deezer_preview', label: 'YouTube, sonst Vorschau' },
-  { value: 'youtube,soundcloud', label: 'YouTube, dann SoundCloud, nie eine Vorschau' },
+  { value: 'youtube,soundcloud', label: 'YouTube, dann SoundCloud' },
+  { value: 'soundcloud,youtube', label: 'SoundCloud, dann YouTube' },
+  { value: 'youtube', label: 'Nur YouTube' },
 ];
 
 function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolean }) {
@@ -136,7 +135,7 @@ function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolea
           ))}
         </select>
         <span className="mt-1 block text-sm text-mist">
-          Passt bei der ersten Quelle keine Version, ist die nächste an der Reihe. Die Vorschau dauert 30 Sekunden.
+          Passt bei der ersten Quelle keine Version, ist die nächste an der Reihe.
         </span>
       </label>
       <label className="block">

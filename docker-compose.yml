@@ -13,7 +13,7 @@ services:
       METADATA_PROVIDER: ${METADATA_PROVIDER:-deezer}
       # A single dash keeps an empty value, which switches the fallback off.
       METADATA_FALLBACK: ${METADATA_FALLBACK-itunes}
-      AUDIO_CHAIN: ${AUDIO_CHAIN:-youtube,soundcloud,deezer_preview}
+      AUDIO_CHAIN: ${AUDIO_CHAIN:-youtube,soundcloud}
       YOUTUBE_POT_URL: http://pot:4416
       COOKIES_HEARTBEAT_HOURS: ${COOKIES_HEARTBEAT_HOURS:-6}
       # Inside the container. The port below is only open on this machine.
@@ -29,6 +29,8 @@ services:
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-}
     # The window for signing in to YouTube, only there while it is needed.
     ports:
       - "127.0.0.1:${NOVNC_PORT:-6080}:${NOVNC_PORT:-6080}"
@@ -74,8 +76,27 @@ services:
       start_period: 20s
       start_interval: 1s
 
+  # Only with COMPOSE_PROFILES=public: HTTPS for the internet under PUBLIC_DOMAIN.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [public]
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - dulidan_caddy:/data
+
 volumes:
   dulidan_data:
     name: dulidan_data
   dulidan_cache:
     name: dulidan_cache
+  dulidan_caddy:
+    name: dulidan_caddy

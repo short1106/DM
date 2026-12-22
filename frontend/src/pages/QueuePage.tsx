@@ -7,15 +7,22 @@ import { usePlayer } from '../player/store';
 export function QueuePage() {
   const queue = usePlayer((s) => s.queue);
   const current = usePlayer((s) => s.index);
+  const jam = usePlayer((s) => s.jam);
   const { jumpTo, moveEntry, removeEntry, clear } = usePlayer.getState();
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Warteschlange</h1>
-        {queue.length > 0 && (
+        {jam ? (
+          <Link to="/jam" className="btn">
+            Jam {jam.code}
+          </Link>
+        ) : (
+          queue.length > 0 && (
           <button type="button" className="btn" onClick={clear}>
             Leeren
           </button>
+          )
         )}
       </div>
       {queue.length === 0 && (
@@ -34,8 +41,9 @@ export function QueuePage() {
             active={index === current}
             handle={handle}
             onPlay={() => jumpTo(index)}
-            onRemove={() => removeEntry(entry.key)}
+            onRemove={!jam || jam.can_control || jam.entries[index]?.mine ? () => removeEntry(entry.key) : undefined}
             removeLabel="Aus Warteschlange entfernen"
+            note={jam?.entries[index]?.added_by ? `von ${jam.entries[index].added_by}` : undefined}
           />
         )}
       </SortableRows>

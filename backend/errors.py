@@ -6,6 +6,8 @@ class AppError(Exception):
 
     status_code = 500
     code: str | None = None
+    # This one recording is blocked or was removed, others may still work.
+    gone = False
 
     def __init__(
         self, message: str, *, retry_after: int | None = None, outage: bool = False

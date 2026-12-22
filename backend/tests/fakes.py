@@ -125,7 +125,7 @@ class FakeSpotify:
 
 def fake_search(query: str, limit: int, network) -> list[Video]:
     """Track 9 only has versions that must be rejected, all others match."""
-    number = int(re.search(r"(\d+)\"?$", query)[1])
+    number = int(re.search(r"(\d+)\"?(?: audio)?$", query)[1])
     if number == 9:
         return [Video(video_id(9), "Lied 9 (live, 10 hours)", "Someone", 36000)]
     return [

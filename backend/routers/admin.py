@@ -76,10 +76,9 @@ def read_stats(admin: AdminUser, db: Db, audio: Audio, health: Health) -> StatsO
 
 
 @router.post("/sources/{name}/reset")
-def reset_source(name: str, admin: AdminUser, health: Health, audio: Audio) -> list[SourceOut]:
+def reset_source(name: str, admin: AdminUser, health: Health) -> list[SourceOut]:
     """Use a source again right away instead of waiting out its pause."""
     if name not in LABELS:
         raise NotFound("Diese Quelle gibt es nicht.")
     health.reset(name)
-    audio.forget_previews()
     return source_states(health)

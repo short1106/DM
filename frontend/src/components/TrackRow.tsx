@@ -18,17 +18,6 @@ import { Cover } from './Cover';
 import { openDialog } from './dialogs';
 import { Menu, MenuItem } from './Menu';
 
-export function PreviewBadge() {
-  return (
-    <span
-      className="shrink-0 rounded border border-accent px-1.5 text-xs font-medium tabular-nums text-accent"
-      title="Nur eine Vorschau von 30 Sekunden"
-    >
-      30 s
-    </span>
-  );
-}
-
 export function FavoriteButton({ track, className = '' }: { track: Track; className?: string }) {
   const favorite = useFavorites().data?.track_ids.includes(track.id) ?? false;
   return (
@@ -52,16 +41,13 @@ interface Props {
   handle?: ReactNode;
   onRemove?: () => void;
   removeLabel?: string;
+  /** Shown after the artist, for example who added the track. */
+  note?: string;
 }
 
-export function TrackRow({ track, onPlay, active, handle, onRemove, removeLabel }: Props) {
+export function TrackRow({ track, onPlay, active, handle, onRemove, removeLabel, note }: Props) {
   const isCurrent = usePlayer((s) => s.queue[s.index]?.track.id === track.id);
   const playing = usePlayer((s) => s.playing);
-  // The queue learns first which version really plays.
-  const isPreview = usePlayer((s) => {
-    const playingTrack = s.queue[s.index]?.track;
-    return playingTrack?.id === track.id ? playingTrack.is_preview : track.is_preview;
-  });
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const current = active ?? isCurrent;
 
@@ -95,10 +81,9 @@ export function TrackRow({ track, onPlay, active, handle, onRemove, removeLabel 
         </span>
         <span className="min-w-0 flex-[3]">
           <span className={`block truncate font-medium ${current ? 'text-accent' : ''}`}>{track.title}</span>
-          <span className="block truncate text-sm text-mist">{track.artist}</span>
+          <span className="block truncate text-sm text-mist">{note ? `${track.artist} · ${note}` : track.artist}</span>
         </span>
         <span className="hidden min-w-0 flex-[2] truncate text-sm text-mist lg:block">{track.album}</span>
-        {isPreview && <PreviewBadge />}
         {track.resolve_state === 'failed' && (
           <TriangleAlert size={16} className="shrink-0 text-alert" aria-label="Nicht abspielbar" />
         )}

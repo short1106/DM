@@ -13,6 +13,7 @@ import { queryClient } from './lib/queries';
 import { AdminPage } from './pages/AdminPage';
 import { AlbumPage, ArtistPage } from './pages/CatalogPages';
 import { InvitePage } from './pages/InvitePage';
+import { JamPage } from './pages/JamPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlaylistPage, PlaylistsPage } from './pages/PlaylistPages';
 import { QueuePage } from './pages/QueuePage';
@@ -48,6 +49,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/interpret/:id" element={<ArtistPage />} />
               <Route path="/playlists" element={<PlaylistsPage />} />
               <Route path="/playlist/:id" element={<PlaylistPage />} />
+              <Route path="/jam" element={<JamPage />} />
+              <Route path="/jam/:code" element={<JamPage />} />
               <Route path="/warteschlange" element={<QueuePage />} />
               <Route path="/einstellungen" element={<SettingsPage />} />
               <Route path="/admin" element={<AdminPage />} />

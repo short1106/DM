@@ -24,7 +24,7 @@ SETTING_KEYS = (
 # These decide what the server connects to and with whose account, so only admins set them.
 NETWORK_KEYS = ("cookies_browser", "cookies_path", "proxy")
 BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "whale", "safari")
-AUDIO_SOURCES = ("youtube", "soundcloud", "deezer_preview")
+AUDIO_SOURCES = ("youtube", "soundcloud")
 AUDIO_FORMATS = ("auto", "opus", "aac")
 MAX_PREFETCH = 10
 _PROXY_SCHEMES = {"http", "https", "socks4", "socks5", "socks5h"}
@@ -104,13 +104,15 @@ def get_track_by_any_id(db: Session, catalog: Catalog, ref: str) -> Track:
 
 
 def default_settings() -> dict[str, str]:
+    # Files from earlier versions can name sources that no longer exist.
+    chain = [name for name in split_names(get_config().audio_chain) if name in AUDIO_SOURCES]
     return {
         "cookies_browser": "",
         "cookies_path": "",
         "proxy": "",
         "prefetch_count": "2",
         "audio_format": "auto",
-        "audio_chain": ",".join(split_names(get_config().audio_chain)),
+        "audio_chain": ",".join(chain or AUDIO_SOURCES),
     }
 
 

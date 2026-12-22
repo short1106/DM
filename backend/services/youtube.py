@@ -71,6 +71,7 @@ class Video:
     channel: str
     duration_s: float | None
     description: str = ""
+    artwork_url: str | None = None
 
     @property
     def thumbnail_url(self) -> str:
@@ -261,9 +262,11 @@ def _with_retry[T](
                     f"{label} blockiert die Anfrage. {advice}", outage=outage
                 ) from error
             if _GONE.search(message):
-                raise error_type(
+                gone = error_type(
                     f"Diese {label}-Version ist nicht verfügbar. Wähle eine andere Version."
-                ) from error
+                )
+                gone.gone = True
+                raise gone from error
             if _OFFLINE.search(message):
                 raise error_type(f"{label} ist gerade nicht erreichbar.", outage=outage) from error
             raise error_type(f"{label}-Fehler: {clean_message(error)[:200]}") from error
@@ -287,6 +290,9 @@ def _search(
             channel=entry.get("channel") or entry.get("uploader") or "",
             duration_s=entry.get("duration"),
             description=entry.get("description") or "",
+            artwork_url=next(
+                (image.get("url") for image in reversed(entry.get("thumbnails") or [])), None
+            ),
         )
         for entry in result.get("entries") or []
         if entry and valid.fullmatch(str(entry.get("id") or ""))

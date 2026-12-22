@@ -112,3 +112,8 @@
   gap: 1.25rem 1rem;
   grid-template-columns: repeat(auto-fill, minmax(min(9rem, 42vw), 1fr));
 }
+
+.slider:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

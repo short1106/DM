@@ -9,10 +9,13 @@ from backend.services.youtube import NetworkSettings, Video, search_sounds, sear
 
 ACCEPT_SCORE = 55
 CANDIDATE_COUNT = 5
+# For the second search, when the first one found nothing suitable.
+WIDE_COUNT = 15
 
 _FEATURING = re.compile(r"[(\[]\s*(?:feat|ft|featuring|with)\b.*?[)\]]", re.IGNORECASE)
 _VARIANT = re.compile(
-    r"\b(live|cover|remix|karaoke|instrumental|nightcore|sped up|slowed|8d|tribute|reaction)\b"
+    r"\b(live|cover|remix|karaoke|instrumental|nightcore|sped up|slowed|8d|tribute|reaction"
+    r"|acoustic|piano|mashup|bass boosted|type beat)\b"
 )
 
 
@@ -93,12 +96,7 @@ def score_video(track: Searchable, video: Video) -> float | None:
     return round(score, 1)
 
 
-def find_candidates(track: Searchable, network: NetworkSettings) -> list[Candidate]:
-    """Search YouTube and return candidates, best first."""
-    by_isrc = search_videos(f'"{track.isrc}"', CANDIDATE_COUNT, network) if track.isrc else []
-    by_name = search_videos(f"{track.artist} - {track.title}", CANDIDATE_COUNT, network)
-    isrc_ids = {video.id for video in by_isrc}
-    videos = {video.id: video for video in (*by_name, *by_isrc)}
+def _ranked(track: Searchable, videos: dict[str, Video], isrc_ids: set[str]) -> list[Candidate]:
     candidates = [
         Candidate(video, score_video(track, video), video.id in isrc_ids)
         for video in videos.values()
@@ -106,9 +104,25 @@ def find_candidates(track: Searchable, network: NetworkSettings) -> list[Candida
     return sorted(candidates, key=lambda c: c.rank, reverse=True)
 
 
+def find_candidates(track: Searchable, network: NetworkSettings) -> list[Candidate]:
+    """Search YouTube and return candidates, best first."""
+    by_isrc = search_videos(f'"{track.isrc}"', CANDIDATE_COUNT, network) if track.isrc else []
+    by_name = search_videos(f"{track.artist} - {track.title}", CANDIDATE_COUNT, network)
+    isrc_ids = {video.id for video in by_isrc}
+    videos = {video.id: video for video in (*by_name, *by_isrc)}
+    candidates = _ranked(track, videos, isrc_ids)
+    if best_match(candidates) is None:
+        plain_title = _FEATURING.sub("", track.title).strip()
+        query = f"{track.artist.split(', ')[0]} - {plain_title} audio"
+        for video in search_videos(query, WIDE_COUNT, network):
+            videos.setdefault(video.id, video)
+        candidates = _ranked(track, videos, isrc_ids)
+    return candidates
+
+
 def find_sounds(track: Searchable, network: NetworkSettings) -> list[Candidate]:
     """Search SoundCloud and return candidates, best first."""
-    sounds = search_sounds(f"{track.artist} {track.title}", CANDIDATE_COUNT, network)
+    sounds = search_sounds(f"{track.artist} {track.title}", WIDE_COUNT, network)
     candidates = [Candidate(sound, score_video(track, sound), False) for sound in sounds]
     return sorted(candidates, key=lambda c: c.rank, reverse=True)
 

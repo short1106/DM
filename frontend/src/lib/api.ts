@@ -1,4 +1,5 @@
-export const TOKEN_KEY = 'dulidan.auth.token';
+import { freshToken, getToken, renewToken } from './session';
+
 export const UNAUTHORIZED_EVENT = 'dulidan:unauthorized';
 export const INVITE_REQUIRED_EVENT = 'dulidan:invite-required';
 
@@ -12,13 +13,9 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, retried = false): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = getToken();
+  const token = await freshToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -35,6 +32,9 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     throw new ApiError('Der Server ist nicht erreichbar. Prüfe deine Verbindung.', 0);
   }
 
+  if (response.status === 401 && token && !retried && (await renewToken())) {
+    return request(method, path, body, signal, true);
+  }
   if (response.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   if (!response.ok) {
     const payload = await response.json().catch(() => null);

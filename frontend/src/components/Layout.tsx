@@ -1,8 +1,10 @@
-import { Library, ListMusic, LogOut, Plus, Search, Settings, ShieldCheck, TriangleAlert, User } from 'lucide-react';
+import { Library, ListMusic, LogOut, Plus, Radio, Search, Settings, ShieldCheck, TriangleAlert, User } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useCookieProblem, useDegradedSources, usePlaylists, useSettings } from '../lib/queries';
+import { rememberPath } from '../lib/returnTo';
+import { resumeJam } from '../player/jam';
 import { CookieCheckButton, CookieLoginDialog } from './CookieLogin';
 import { usePlayer } from '../player/store';
 import { useShortcuts } from '../player/useShortcuts';
@@ -13,6 +15,7 @@ import { PlayerBar } from './PlayerBar';
 const NAVIGATION = [
   { to: '/suche', label: 'Suche', icon: Search },
   { to: '/playlists', label: 'Playlists', icon: Library },
+  { to: '/jam', label: 'Jam', icon: Radio },
   { to: '/warteschlange', label: 'Warteschlange', icon: ListMusic },
   { to: '/einstellungen', label: 'Einstellungen', icon: Settings },
 ];
@@ -120,9 +123,9 @@ function CookieBanner() {
   const dialog = login && <CookieLoginDialog onClose={closeLogin} />;
   if (!problem && !setup) return dialog;
   const [title, text] = {
-    cookies_expired: ['YouTube-Cookies abgelaufen.', 'YouTube verlangt eine neue Anmeldung, bis dahin fehlen volle Titel.'],
-    cookies_missing: ['YouTube verlangt eine Anmeldung.', 'Es sind keine Cookies hinterlegt, bis dahin fehlen volle Titel.'],
-    setup: ['Noch keine Cookies hinterlegt.', 'Fragt YouTube nach einer Anmeldung, läuft nur eine Vorschau.'],
+    cookies_expired: ['YouTube-Cookies abgelaufen.', 'YouTube verlangt eine neue Anmeldung, bis dahin fehlen viele Titel.'],
+    cookies_missing: ['YouTube verlangt eine Anmeldung.', 'Es sind keine Cookies hinterlegt, bis dahin fehlen viele Titel.'],
+    setup: ['Noch keine Cookies hinterlegt.', 'Fragt YouTube nach einer Anmeldung, lassen sich viele Titel nicht abspielen.'],
   }[problem ?? 'setup'];
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-raised px-4 py-2 text-sm md:px-8">
@@ -161,7 +164,7 @@ function BottomNavigation() {
   return (
     <nav
       aria-label="Hauptnavigation"
-      className="grid grid-cols-4 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="grid grid-cols-5 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {NAVIGATION.map(({ to, label, icon: Icon }) => (
         <NavLink
@@ -181,15 +184,20 @@ function BottomNavigation() {
 }
 
 export function Layout() {
-  const { signedOut, needsInvite } = useAuth();
+  const { signedOut, needsInvite, recovering } = useAuth();
   const { pathname } = useLocation();
   useShortcuts();
 
   useEffect(() => {
+    if (signedOut || needsInvite) return;
     // Without the server there is nothing to restore, the pages show the error.
-    if (!signedOut && !needsInvite) usePlayer.getState().restore().catch(() => undefined);
+    resumeJam()
+      .then(() => usePlayer.getState().restore())
+      .catch(() => undefined);
   }, [signedOut, needsInvite]);
 
+  if (signedOut || needsInvite || recovering) rememberPath(pathname);
+  if (recovering) return <Navigate to="/login" replace />;
   if (signedOut) return <Navigate to="/login" replace />;
   if (needsInvite) return <Navigate to="/einladung" replace />;
   return (

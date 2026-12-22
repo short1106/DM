@@ -61,8 +61,6 @@ class Track(Base):
     resolve_error_source: Mapped[str | None] = mapped_column(Text)
     # Whether a failure may go away by itself, as opposed to no source having the track.
     resolve_retryable: Mapped[bool] = mapped_column(default=False, server_default=false())
-    # What plays right now is only a 30 second excerpt. `resolve_error` says why.
-    is_preview: Mapped[bool] = mapped_column(default=False, server_default=false())
     cached_path: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 

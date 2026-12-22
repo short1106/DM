@@ -9,6 +9,7 @@ app with a REST API and installs as a PWA on phones.
   replaced with one tap.
 - Audio is cached on disk with a size limit, and the next tracks in the queue are loaded ahead.
 - Several people can share a server, each with their own playlists, queue and settings.
+- In a [jam](#jam-listening-together) they listen together, everybody on their own device.
 
 ## Running it at home
 
@@ -51,7 +52,7 @@ database at startup; playlists, favorites and matches are kept.
 | --- | --- | --- |
 | `METADATA_PROVIDER` | `deezer` | Catalogue: `deezer`, `itunes` or `spotify` |
 | `METADATA_FALLBACK` | `itunes` | Catalogues to ask next, comma separated, may be empty |
-| `AUDIO_CHAIN` | `youtube,soundcloud,deezer_preview` | Audio sources in the order they are tried |
+| `AUDIO_CHAIN` | `youtube,soundcloud` | Audio sources in the order they are tried |
 | `YOUTUBE_POT_URL` | `http://127.0.0.1:4416` | PO token service, set by Compose itself |
 | `COOKIES_HEARTBEAT_HOURS` | `6` | Hours between visits that keep the YouTube sign-in alive, `0` = off |
 | `NOVNC_PORT` | `6080` | Port of the sign-in window, on this machine only |
@@ -61,7 +62,9 @@ database at startup; playlists, favorites and matches are kept.
 | `HOST`, `PORT` | `0.0.0.0`, `8080` | Where the app listens. `127.0.0.1` keeps it on this machine |
 | `AUTH_PROVIDER` | `local` | `local` or `supabase` |
 | `INVITES_REQUIRED` | `true` | Whether new accounts need an invite |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | See the roadmap below |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | See [Accounts](#accounts-and-invites) |
+| `ADMIN_EMAIL` | | The only address that can become administrator |
+| `PUBLIC_DOMAIN`, `COMPOSE_PROFILES` | | See [Online](#online-without-your-pc) |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | | Only for the Spotify adapter |
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8080/api/auth/spotify/callback` | Target of the account link |
 
@@ -90,17 +93,22 @@ passes these checks:
 
 - its length differs from the catalogue by at most five seconds,
 - it has at least 96 kbit/s,
-- the uploader is the artist or an official channel (known from the search result, so an unsuitable
-  upload is not even downloaded).
+- the uploader is the artist or an official channel. Without such an upload, one by somebody else is
+  accepted if its title names artist and song, its length fits and it is no cover, remix or live
+  version. This is known from the search result, so an unsuitable upload is not even downloaded.
 
-The last entry, `deezer_preview`, is exempt from the checks. It is the public 30 second excerpt and
-only the floor of the chain. The track then carries the mark "30 s" and the player says why the full
-version is missing, naming YouTube if that is where it failed. A preview is never remembered as the
-match: ten minutes later, or right after a change of the cookies, the full sources are asked again.
+If a version is gone, blocked or of poor quality, up to two more of the same source are tried.
 
 If no source delivers, the track is marked as failed together with the last source and its reason,
 and a version can be picked by hand in the player. Users can choose their own order under
 "Einstellungen".
+
+When a queue reaches a track that is not available, the player skips it.
+
+**Uploads.** Remixes, live recordings and unreleased songs are often in no catalogue. The search
+offers to look for them among the uploads on YouTube and SoundCloud, and does so by itself if the
+catalogue finds nothing. They work like any other track, in playlists too. A song that is on neither
+of the two cannot be played.
 
 **Outages.** When a source fails three times in a row for reasons of its own, such as a block or a
 server error, it is paused for ten minutes for everybody and the app says so in a banner. An
@@ -296,25 +304,48 @@ build for `arm64` and `amd64`, Compose picks the right one.
 
    All services have `restart: unless-stopped` and come back after a reboot or crash. Health checks
    are built in, `docker compose ps` shows their state.
-3. Set up [Tailscale](#on-the-go-zugriff-unterwegs) on the device and your phone.
+3. Make it reachable [on the go](#on-the-go-zugriff-unterwegs).
 4. Sign in to YouTube once, see [Cookies](#2-cookies).
 5. Turn on [automatic updates](#automatic-updates).
 
-### On a server, without your PC
+### Online, without your PC
 
-For a fresh Debian, Ubuntu or Raspberry Pi OS (64-bit) with at least 2 GB of memory, at home or
-rented. One command installs Docker, the app, automatic updates and
-[Tailscale](#from-anywhere-with-tailscale):
+This puts the app on the internet under its own HTTPS address, so that you and your friends can
+use it from anywhere without installing anything else. Everything it takes is free: a server from
+[Oracle's Always Free offer](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm),
+an address from [DuckDNS](https://www.duckdns.org) and accounts from
+[Supabase](https://supabase.com). Any other Ubuntu or Debian server with at least 2 GB of memory and
+a public address works as well.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh
-```
+1. **Server.** Create an instance with Ubuntu and the shape `VM.Standard.A1.Flex` within the limits
+   marked "Always Free-eligible", with a public IPv4 address, and save the SSH key. If the region has
+   no capacity, try again later. Then add two ingress rules to the security list of its network:
+   source `0.0.0.0/0`, TCP, destination ports `80` and `443`.
+2. **Address.** Sign in to DuckDNS and choose a name. Keep the page with the token open.
+3. **Accounts.** In your Supabase project, open Authentication → URL Configuration. Enter
+   `https://<name>.duckdns.org` as the site URL and `https://<name>.duckdns.org/**` as a redirect URL.
+   Note the project URL and the publishable key.
+4. **Installation.** Connect to the server with SSH and run this. It asks for the address, the
+   DuckDNS token, project URL, publishable key and your e-mail address, and sets up the rest:
 
-It asks you to sign in to Tailscale and prints the HTTPS address at the end. Open it on your phone or
-PC and [install the app](#install-as-an-app). The app listens on the server itself only, nothing is
-open to the internet. Then sign in to YouTube as described under [Cookies](#2-cookies).
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh
+   ```
 
-A device at home is the better choice: YouTube blocks addresses of data centers much more often.
+5. **You first.** Open the address, create your account and confirm the e-mail. You are the
+   administrator.
+6. **YouTube.** Sign in once as described under [Cookies](#2-cookies). Data centers are asked for it
+   much more often than connections at home, and sometimes blocked altogether.
+7. **Friends.** The e-mail service built into Supabase only writes to members of your Supabase
+   organization. So either enter your own SMTP server there, or switch off "Confirm email" under
+   Authentication → Sign In / Providers → Email. Do that only after step 5. Without SMTP, forgotten
+   passwords have to be reset in the Supabase dashboard. Then send out
+   [invites](#accounts-and-invites).
+
+Only Caddy listens on the internet, it gets and renews the certificate. Without accounts the backend
+refuses to start with a public address. Supabase pauses free projects after a period without
+activity, they can be resumed in the dashboard. Oracle can reclaim instances that are idle for a
+longer time, so keep a [backup](#good-to-know).
 
 ### Automatic updates
 
@@ -382,12 +413,13 @@ your user may use it, otherwise it is skipped. Use either Compose or systemd, bo
 
 ### Accounts and invites
 
-With `AUTH_PROVIDER=supabase` everybody has an account, and new ones need an invite:
+With `AUTH_PROVIDER=supabase`, `SUPABASE_URL` and `SUPABASE_ANON_KEY` everybody has an account, and
+new ones need an invite:
 
-1. Sign in first yourself. The first account becomes the administrator and needs no invite, so do
-   this before anybody else knows the address.
+1. Create your own account first. The account with `ADMIN_EMAIL`, or without this setting the first
+   one, becomes the administrator and needs no invite.
 2. Open "Verwaltung" (the shield icon), create an invite and send the copied link.
-3. The other person opens the link, signs in and confirms the code. Every code works once.
+3. The other person opens the link, creates an account and confirms the code. Every code works once.
 
 A signed-in person without an invite can do nothing but enter a code. Deleting a user removes their
 playlists and settings; coming back takes a new invite. The page also shows statistics and the state
@@ -395,6 +427,38 @@ of the sources.
 
 In local mode there is one user, who is the administrator. Invites can be created there but have no
 effect.
+
+The backend checks access tokens with the public keys of the project. Projects that still sign with
+a shared secret work too, it then asks Supabase about each new token.
+
+To keep playlists from the time without accounts, sign in once so that your user exists, stop the
+stack, back up `dulidan.db`, and move the data to your ID (Supabase dashboard → Authentication →
+Users):
+
+```sql
+BEGIN;
+DELETE FROM settings WHERE user_id = '<uuid>';
+DELETE FROM spotify_tokens WHERE user_id = '<uuid>';
+UPDATE playlists SET user_id = '<uuid>' WHERE user_id = 'local';
+UPDATE playlist_items SET user_id = '<uuid>' WHERE user_id = 'local';
+UPDATE queue SET user_id = '<uuid>' WHERE user_id = 'local';
+UPDATE settings SET user_id = '<uuid>' WHERE user_id = 'local';
+UPDATE spotify_tokens SET user_id = '<uuid>' WHERE user_id = 'local';
+UPDATE downloads SET user_id = '<uuid>' WHERE user_id = 'local';
+UPDATE invites SET created_by = '<uuid>' WHERE created_by = 'local';
+COMMIT;
+```
+
+Keep the `local` row in `users`, it is recreated at startup and backs the column default.
+
+### Jam: listening together
+
+Start a jam under "Jam" and share the link or the code. Everybody with an account on the server can
+join. All devices play the same track at the same position, and the queue belongs to everybody. The
+person who started the jam can keep pausing, skipping and sorting to themselves; adding tracks is
+always possible. When they end the jam, everybody gets their own queue back.
+
+Jams live in the memory of the server and end when it restarts, or after half an hour without anybody.
 
 ### Limits with several users
 
@@ -417,23 +481,6 @@ counted.
   reached, the files not played for the longest time are removed, however old they are.
 - **One process.** Slots, request limits and pauses live in memory, so run a single backend
   container with a single worker. That is plenty for a circle of friends. A restart resets them.
-
-### A second instance on Oracle Cloud Always Free
-
-A small ARM machine from Oracle's
-[Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
-offer is enough, all images are available for ARM:
-
-1. Create an instance with the shape `VM.Standard.A1.Flex` and Ubuntu, within the limits marked
-   "Always Free-eligible". If the region has no capacity, try again later.
-2. Connect with SSH and run the command from [On a server](#on-a-server-without-your-pc). No port has
-   to be opened in Oracle's network.
-3. Sign in to [YouTube](#2-cookies). Addresses of data centers are asked for a sign-in much more often
-   than those at home.
-
-The instances are independent: each has its own database, cache and invites. To move, stop the stack
-and copy `dulidan.db` out of the volume `dulidan_data`; the cache fills itself again. Keep a backup
-of that file, because Oracle can reclaim Always Free instances that are idle for a longer time.
 
 ## On the go (Zugriff unterwegs)
 
@@ -524,14 +571,16 @@ Migrations run automatically at startup.
 - **Three neutral interfaces.** `MetadataProvider` (`backend/metadata`), `AudioSource`
   (`backend/audio`) and `AuthProvider` (`backend/auth`). A new catalogue or audio source is one
   class and one entry in a table.
-- **Deezer for metadata and previews.** Deezer serves full tracks encrypted, so only the public
-  excerpts are used and the app stores no Deezer login.
-- **A preview does not hide a failure.** `tracks.is_preview` and the reason of the full sources are
-  stored together, so the player can show both.
+- **Deezer for metadata only.** Deezer serves full tracks encrypted, so the audio comes from elsewhere
+  and the app stores no Deezer login.
+- **No previews.** A track plays in full or not at all. Excerpts are recognized by their length.
 - **The gate looks twice.** Uploader and stated length are checked before a download, real length
   and bitrate afterwards. A version chosen by hand is not checked.
 - **Slots, not a queue per user.** Downloads belong to tracks. Several listeners share one download,
   and it counts as urgent as long as one of them is waiting for it. An evicted prefetch starts over.
+- **The server owns the clock of a jam.** Devices wait for changes with a long poll, compute the
+  position themselves and jump if they are off by more than 0.8 seconds. The clock starts when the
+  first device has loaded a track.
 - **Rate limits are dependencies,** not middleware, because they count per user and the user is only
   known after authentication.
 - **Cache keys name the source** (`youtube:<id>`, `soundcloud:<id>`). YouTube directories keep their
@@ -563,49 +612,3 @@ Migrations run automatically at startup.
   never overwrites local changes.
 - **Cookie files are confined** to the `cookies` folder, so the setting cannot reach other files. A
   browser profile can be anywhere, which is another reason why only administrators can set it.
-
-## Roadmap: Supabase Auth
-
-The backend is ready: `SupabaseProvider` verifies access tokens, invites control who gets an
-account, and every query is filtered by `user_id`. The steps for the switch:
-
-1. **Signing keys (JWKS instead of a shared secret).** In the Supabase dashboard, move the project
-   to asymmetric JWT signing keys (ES256 or RS256). The backend only fetches public keys from
-   `SUPABASE_URL/auth/v1/.well-known/jwks.json`. Tokens signed with the legacy HS256 secret are
-   rejected on purpose.
-2. **Client login.** Install `@supabase/supabase-js`, create a client from the project URL and anon
-   key, and replace the marked spot in `frontend/src/auth/AuthContext.tsx` with
-   `supabase.auth.signInWithPassword()`. Store `session.access_token` in `localStorage` under
-   `dulidan.auth.token`. The API client and stream URLs pick it up from there.
-3. **Token refresh.** Access tokens expire after about an hour. Subscribe to
-   `supabase.auth.onAuthStateChange` and write the new token on `TOKEN_REFRESHED`. The player builds
-   the stream URL when a track starts, so also reload the current source at its position if a seek
-   fails after a refresh.
-4. **Switch.** Set `AUTH_PROVIDER=supabase` and `SUPABASE_URL` in `.env` and restart. Then
-   sign in yourself before sharing the address, the first account becomes the administrator. Projects
-   on Supabase's free plan are paused after a period without activity and have to be resumed in the
-   dashboard.
-5. **Backfill `local`.** Sign in once so that your user row exists, stop the stack, back up
-   `dulidan.db`, then move the existing data to your real ID (Supabase dashboard →
-   Authentication → Users):
-
-   ```sql
-   BEGIN;
-   DELETE FROM settings WHERE user_id = '<uuid>';
-   DELETE FROM spotify_tokens WHERE user_id = '<uuid>';
-   UPDATE playlists SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE playlist_items SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE queue SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE settings SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE spotify_tokens SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE downloads SET user_id = '<uuid>' WHERE user_id = 'local';
-   UPDATE invites SET created_by = '<uuid>' WHERE created_by = 'local';
-   COMMIT;
-   ```
-
-   Keep the `local` row in `users`, it is recreated at startup and backs the column default.
-6. **Row Level Security.** SQLite has none, so isolation rests on the `user_id` filters in the API.
-   If the data moves to Supabase Postgres, enable RLS on every table with a `user_id` and use a
-   policy such as `USING (user_id = auth.uid()::text)`. The API must then connect with the user's
-   token, since the service role bypasses RLS. `tracks` stays readable for all signed-in users and
-   writable for the API only.

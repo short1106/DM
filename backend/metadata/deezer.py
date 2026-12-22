@@ -138,10 +138,6 @@ class DeezerProvider:
     def get_track(self, track_id: str) -> TrackMeta:
         return self._track(self.api.get(f"{API_URL}/track/{track_id}"))
 
-    def get_preview_url(self, track_id: str) -> str | None:
-        """Address of the public 30 second excerpt. It expires, so it is never stored."""
-        return self.api.get(f"{API_URL}/track/{track_id}").get("preview") or None
-
     def get_album(self, album_id: str) -> AlbumMeta:
         path = f"/album/{album_id}"
         album = self.api.get(f"{API_URL}{path}")

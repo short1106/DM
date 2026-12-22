@@ -1,11 +1,10 @@
 """The YouTube sign-in of the server."""
 
 from fastapi import APIRouter
-from fastapi.concurrency import run_in_threadpool
 
 from backend.auth import AdminUser
 from backend.cookies.profile import ProfileError
-from backend.deps import Audio, Health
+from backend.deps import Health
 from backend.errors import Conflict, NotFound
 from backend.schemas import CookieCheckOut, CookieLoginOut
 from backend.services.cookies import current_keeper, current_network, desk, validate
@@ -14,12 +13,9 @@ router = APIRouter(prefix="/api/settings/cookies", tags=["admin"])
 
 
 @router.post("/validate")
-async def validate_cookies(admin: AdminUser, health: Health, audio: Audio) -> CookieCheckOut:
+def validate_cookies(admin: AdminUser, health: Health) -> CookieCheckOut:
     """Load 128 KB from YouTube. A failed check is a regular result."""
-    result = await run_in_threadpool(validate, health)
-    if result.ok:
-        audio.forget_previews()
-    return result
+    return validate(health)
 
 
 @router.post("/login", status_code=201)

@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from backend.auth import CurrentUser
+from backend.db import session_scope
 from backend.deps import Db, Metadata
 from backend.metadata import AlbumMeta, ArtistMeta, PlaylistMeta, make_ref
 from backend.metadata.spotify import SpotifyProvider
@@ -18,8 +19,10 @@ from backend.schemas import (
     SearchType,
     TrackOut,
 )
-from backend.services.library import get_track_by_any_id, upsert_tracks
+from backend.services.library import get_track_by_any_id, read_network_settings, upsert_tracks
 from backend.services.ratelimit import search_limit
+from backend.services.uploads import search_uploads, store_uploads
+from backend.services.youtube import NetworkSettings
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 
@@ -71,6 +74,19 @@ def search(
             return SearchOut(type=type, artists=[_artist(hit) for hit in hits])
         case "playlist":
             return SearchOut(type=type, playlists=[_playlist(hit) for hit in hits])
+
+
+@router.get("/search/uploads", dependencies=[search_limit])
+def find_uploads(
+    user: CurrentUser, q: Annotated[str, Query(min_length=1, max_length=200)]
+) -> list[TrackOut]:
+    """Uploads on YouTube and SoundCloud, for what the catalogues do not have."""
+    with session_scope() as db:
+        network = NetworkSettings(**read_network_settings(db))
+    # The search takes seconds, so no connection to the database is held meanwhile.
+    found = search_uploads(q, network)
+    with session_scope() as db:
+        return [TrackOut.model_validate(track) for track in store_uploads(db, found)]
 
 
 @router.get("/tracks/{track_id}")

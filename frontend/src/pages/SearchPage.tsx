@@ -6,7 +6,7 @@ import { AlbumGrid, ArtistGrid } from '../components/Collection';
 import { CardSkeleton, Empty, Failure, RowSkeleton } from '../components/Status';
 import { TrackList } from '../components/TrackRow';
 import { api } from '../lib/api';
-import type { SearchResult, SearchType } from '../lib/types';
+import type { SearchResult, SearchType, Track } from '../lib/types';
 import { SEARCH_INPUT_ID } from '../player/useShortcuts';
 
 const TABS: { type: SearchType; label: string }[] = [
@@ -15,6 +15,43 @@ const TABS: { type: SearchType; label: string }[] = [
   { type: 'artist', label: 'Interpreten' },
 ];
 const TYPING_PAUSE = 400;
+
+/** What people uploaded themselves, for everything the catalogue does not have. */
+function Uploads({ query, automatic }: { query: string; automatic: boolean }) {
+  const [asked, setAsked] = useState('');
+  const enabled = automatic || asked === query;
+  const { data, error, refetch } = useQuery({
+    queryKey: ['uploads', query],
+    queryFn: ({ signal }) => api.get<Track[]>(`/search/uploads?${new URLSearchParams({ q: query })}`, signal),
+    enabled,
+    staleTime: 10 * 60_000,
+  });
+  return (
+    <section aria-label="Uploads" className="mt-6 border-t border-line pt-5">
+      {!enabled ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-mist">Nicht dabei? Remixe, Live-Aufnahmen und Unveröffentlichtes gibt es oft nur dort.</p>
+          <button type="button" className="btn" onClick={() => setAsked(query)}>
+            Auf YouTube und SoundCloud suchen
+          </button>
+        </div>
+      ) : (
+        <>
+          <h2 className="mb-2 text-xl font-semibold">Von YouTube und SoundCloud</h2>
+          {error ? (
+            <Failure error={error} retry={refetch} />
+          ) : !data ? (
+            <RowSkeleton />
+          ) : data.length ? (
+            <TrackList tracks={data} />
+          ) : (
+            <p className="text-mist">Auch dort gibt es nichts zu „{query}“.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -72,7 +109,9 @@ export function SearchPage() {
           </button>
         ))}
       </div>
-      {query.length < 2 ? (
+      {query.length > 1 && type === 'track' && count === 0 && !isFetching && !error && data ? (
+        <p>Im Katalog gibt es nichts zu „{query}“.</p>
+      ) : query.length < 2 ? (
         <Empty title="Was möchtest du hören?">Tippe los, die Ergebnisse erscheinen sofort.</Empty>
       ) : error ? (
         <Failure error={error} retry={refetch} />
@@ -86,6 +125,9 @@ export function SearchPage() {
           <AlbumGrid albums={data.albums} />
           <ArtistGrid artists={data.artists} />
         </>
+      )}
+      {query.length > 1 && type === 'track' && !isFetching && (data || error) && (
+        <Uploads key={query} query={query} automatic={count === 0} />
       )}
     </>
   );

@@ -13,7 +13,6 @@ from backend.db import session_scope
 from backend.errors import AppError, BotCheck, Conflict
 from backend.schemas import CookieCheckOut, HeartbeatOut
 from backend.services import youtube
-from backend.services.audio import AudioService
 from backend.services.diagnostics import FORMAT, REFERENCE_VIDEO, signed_out
 from backend.services.health import SourceHealth, SourceStatus
 from backend.services.library import read_network_settings
@@ -117,7 +116,7 @@ class LoginDesk:
 desk = LoginDesk()
 
 
-async def keep_signed_in(audio: AudioService, health: SourceHealth) -> None:
+async def keep_signed_in(health: SourceHealth) -> None:
     """Runs next to the server: regular heartbeats, and a fresh start after a sign-in."""
 
     def look() -> float | None:
@@ -141,7 +140,6 @@ async def keep_signed_in(audio: AudioService, health: SourceHealth) -> None:
             # Also notices a sign-in from the command line.
             known = login
             health.reset("youtube")
-            audio.forget_previews()
 
 
 def look_login() -> float | None:

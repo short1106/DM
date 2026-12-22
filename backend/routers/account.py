@@ -9,10 +9,11 @@ from sqlalchemy import select
 
 from backend.auth import REGISTER_PATH, CurrentUser, User
 from backend.config import get_config
-from backend.deps import Audio, Db, Health, Spotify
+from backend.deps import Db, Health, Spotify
 from backend.errors import AppError, Forbidden, Invalid
 from backend.models import User as UserRow
 from backend.schemas import (
+    AuthConfigOut,
     LoginOut,
     MeOut,
     RegisterIn,
@@ -41,6 +42,17 @@ CALLBACK_PATH = "/api/auth/spotify/callback"
 def health(db: Db) -> dict[str, str]:
     db.execute(select(UserRow.id).limit(1))
     return {"status": "ok"}
+
+
+@router.get("/auth/config", tags=["system"])
+def read_auth_config() -> AuthConfigOut:
+    """How to sign in. Open, because nobody is signed in yet when it is needed."""
+    config = get_config()
+    return AuthConfigOut(
+        provider=config.auth_provider,
+        supabase_url=config.supabase_url.rstrip("/"),
+        supabase_key=config.supabase_anon_key,
+    )
 
 
 def _me(user: User, spotify: SpotifyClient) -> MeOut:
@@ -81,9 +93,7 @@ def get_settings(user: CurrentUser, db: Db) -> SettingsOut:
 
 
 @router.put("/settings", tags=["account"])
-def put_settings(
-    body: SettingsUpdate, user: CurrentUser, db: Db, health: Health, audio: Audio
-) -> SettingsOut:
+def put_settings(body: SettingsUpdate, user: CurrentUser, db: Db, health: Health) -> SettingsOut:
     """Update the given settings, others stay as they are. Empty text clears a setting."""
     values = {key: str(value).strip() for key, value in body.model_dump(exclude_none=True).items()}
     network_changes = [key for key in NETWORK_KEYS if values.get(key)]
@@ -96,8 +106,6 @@ def put_settings(
         # New cookies or another proxy deserve a fresh start.
         for source in AUDIO_SOURCES:
             health.reset(source)
-    if network_changes or "audio_chain" in values:
-        audio.forget_previews()
     return SettingsOut.model_validate(read_settings(db, user.id))
 
 

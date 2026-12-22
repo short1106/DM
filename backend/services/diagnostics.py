@@ -9,12 +9,10 @@ from dataclasses import dataclass, field
 import httpx
 from yt_dlp.utils import DownloadError
 
-from backend.audio.preview import PREVIEW, DeezerPreviewSource
 from backend.audio.sources import SOURCES
 from backend.config import get_config
 from backend.cookies.keeper import get_keeper
 from backend.errors import AppError, BotCheck
-from backend.metadata import Catalog
 from backend.metadata.base import TrackMeta
 from backend.services import youtube
 from backend.services.health import LABELS, SourceHealth
@@ -104,14 +102,6 @@ async def _media(
         cancelled.set()
 
 
-async def _preview(stage: Stage, catalog: Catalog) -> None:
-    source = DeezerPreviewSource(catalog.provider("deezer"))
-    resolved = await source.resolve(REFERENCE)
-    stage.recording = resolved.source_id
-    async for chunk in source.stream(resolved, stage.statuses):
-        stage.bytes_loaded += len(chunk)
-
-
 async def _run(stage: Stage, check: Callable[[Stage], Awaitable[None]]) -> Stage:
     started = time.monotonic()
     try:
@@ -139,7 +129,7 @@ async def _run(stage: Stage, check: Callable[[Stage], Awaitable[None]]) -> Stage
     return stage
 
 
-async def diagnose(catalog: Catalog, network: NetworkSettings, health: SourceHealth) -> Diagnosis:
+async def diagnose(network: NetworkSettings, health: SourceHealth) -> Diagnosis:
     """Run all stages one after another. Pauses are ignored, the point is to see for real."""
 
     def media(meta: TrackMeta, reference: str, url: Callable[[str], str]):
@@ -148,7 +138,6 @@ async def diagnose(catalog: Catalog, network: NetworkSettings, health: SourceHea
     checks = {
         "youtube": media(REFERENCE, REFERENCE_VIDEO, youtube.watch_url),
         "soundcloud": media(SOUND_REFERENCE, REFERENCE_SOUND, youtube.sound_url),
-        PREVIEW: lambda stage: _preview(stage, catalog),
     }
     youtube.token_service.reset()
     stages = []

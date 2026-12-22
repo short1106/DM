@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 
 from backend.auth import CurrentUser
 from backend.db import session_scope
-from backend.deps import Audio, Db
+from backend.deps import Audio, Db, Jams
 from backend.errors import AppError, NotFound
 from backend.models import QueueItem
 from backend.schemas import CandidateOut, ItemOut, QueueUpdate, ResolveOverride, TrackOut
@@ -121,6 +121,7 @@ async def stream(
     track_id: int,
     user: CurrentUser,
     audio: Audio,
+    jams: Jams,
     pos: int = -1,
     user_agent: Annotated[str, Header()] = "",
 ) -> FileResponse:
@@ -137,7 +138,11 @@ async def stream(
         limiter.stream_failed(user.id)
         raise
     # Scheduled before the body is sent, so a slow or aborted transfer cannot delay it.
-    await audio.prefetch_after(user.id, track_id, pos, user_agent)
+    shared = None
+    # A second device of the same person may play something of its own.
+    if (jam := jams.of(user.id)) and jam.current and jam.current.track_id == track_id:
+        pos, shared = jam.index, [entry.track_id for entry in jam.entries]
+    await audio.prefetch_after(user.id, track_id, pos, user_agent, shared)
     return FileResponse(
         path,
         media_type=audio_format.media_type,

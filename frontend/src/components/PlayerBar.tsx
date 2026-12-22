@@ -16,12 +16,12 @@ import {
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { formatTime } from '../lib/format';
-import { useCookieProblem, useDegradedSources } from '../lib/queries';
+import { useDegradedSources } from '../lib/queries';
 import type { Track } from '../lib/types';
 import { useCurrentTrack, usePlayer } from '../player/store';
 import { Cover } from './Cover';
 import { openDialog } from './dialogs';
-import { FavoriteButton, PreviewBadge } from './TrackRow';
+import { FavoriteButton } from './TrackRow';
 
 /** After a mouse or touch drag the arrow keys belong to the global shortcuts again. */
 const releaseFocus = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.blur();
@@ -33,6 +33,7 @@ function SeekBar() {
   const currentTime = usePlayer((s) => s.currentTime);
   const duration = usePlayer((s) => s.duration);
   const seek = usePlayer((s) => s.seek);
+  const locked = usePlayer((s) => s.jam !== null && !s.jam.can_control);
   // While dragging only the handle moves, the seek happens on release.
   const [dragged, setDragged] = useState<number | null>(null);
   const dragging = useRef(false);
@@ -51,6 +52,7 @@ function SeekBar() {
       <input
         type="range"
         className="slider"
+        disabled={locked}
         min={0}
         max={duration || 1}
         step={1}
@@ -101,6 +103,8 @@ function Controls({ large = false }: { large?: boolean }) {
   const { next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
+  const inJam = usePlayer((s) => s.jam !== null);
+  const locked = usePlayer((s) => s.jam !== null && !s.jam.can_control);
   const RepeatIcon = repeat === 'one' ? Repeat1 : Repeat;
   const repeatLabel = { off: 'Wiederholen: aus', all: 'Wiederholen: alle', one: 'Wiederholen: dieser Titel' }[repeat];
   return (
@@ -109,22 +113,24 @@ function Controls({ large = false }: { large?: boolean }) {
         type="button"
         className={`icon-btn ${shuffle ? '!text-accent' : ''}`}
         onClick={toggleShuffle}
+        disabled={inJam}
         aria-pressed={shuffle}
         aria-label="Zufallswiedergabe"
       >
         <Shuffle size={18} />
       </button>
-      <button type="button" className="icon-btn" onClick={previous} aria-label="Vorheriger Titel">
+      <button type="button" className="icon-btn" onClick={previous} disabled={locked} aria-label="Vorheriger Titel">
         <SkipBack size={large ? 26 : 20} fill="currentColor" />
       </button>
       <PlayButton large={large} />
-      <button type="button" className="icon-btn" onClick={next} aria-label="Nächster Titel">
+      <button type="button" className="icon-btn" onClick={next} disabled={locked} aria-label="Nächster Titel">
         <SkipForward size={large ? 26 : 20} fill="currentColor" />
       </button>
       <button
         type="button"
         className={`icon-btn ${repeat !== 'off' ? '!text-accent' : ''}`}
         onClick={cycleRepeat}
+        disabled={inJam}
         aria-label={repeatLabel}
       >
         <RepeatIcon size={18} />
@@ -184,27 +190,6 @@ function ErrorNotice({ track }: { track: Track }) {
   );
 }
 
-/** Says that this is not the full track, and which source is to blame. */
-function PreviewNotice({ track }: { track: Track }) {
-  const error = usePlayer((s) => s.error);
-  const problem = useCookieProblem();
-  if (!track.is_preview || error) return null;
-  // With the banner in place, one short sentence is enough.
-  const reason =
-    problem && track.resolve_error_source === 'youtube' ? 'YouTube verlangt eine Anmeldung.' : track.resolve_error;
-  return (
-    <div role="status" className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-sm">
-      <PreviewBadge />
-      <p className="min-w-0 flex-1 basis-60 text-mist">
-        <span className="text-chalk">Nur Vorschau.</span> {reason}
-      </p>
-      <button type="button" className="btn" onClick={() => openDialog({ kind: 'candidates', track })}>
-        Andere Version wählen
-      </button>
-    </div>
-  );
-}
-
 function MiniProgress() {
   const share = usePlayer((s) => (s.duration > 0 ? s.currentTime / s.duration : 0));
   return (
@@ -251,7 +236,6 @@ function NowPlaying({ track, onClose }: { track: Track; onClose: () => void }) {
           <FavoriteButton track={track} />
         </div>
         <ErrorNotice track={track} />
-        <PreviewNotice track={track} />
         <SeekBar />
         <div className="my-4">
           <Controls large />
@@ -265,13 +249,13 @@ function NowPlaying({ track, onClose }: { track: Track; onClose: () => void }) {
 export function PlayerBar() {
   const track = useCurrentTrack();
   const [expanded, setExpanded] = useState(false);
+  const locked = usePlayer((s) => s.jam !== null && !s.jam.can_control);
   const { pathname } = useLocation();
   if (!track) return null;
 
   return (
     <section aria-label="Player" className="border-t border-line bg-panel">
       {!expanded && <ErrorNotice track={track} />}
-      {!expanded && <PreviewNotice track={track} />}
       <MiniProgress />
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)] md:px-4 md:py-3">
         <div className="flex min-w-0 items-center gap-1">
@@ -283,10 +267,7 @@ export function PlayerBar() {
           >
             <Cover url={track.cover_url} className="h-11 w-11 md:h-14 md:w-14" />
             <span className="min-w-0">
-              <span className="flex items-center gap-2">
-                <span className="truncate font-medium">{track.title}</span>
-                {track.is_preview && <PreviewBadge />}
-              </span>
+              <span className="block truncate font-medium">{track.title}</span>
               <span className="block truncate text-sm text-mist">{track.artist}</span>
             </span>
           </button>
@@ -302,6 +283,7 @@ export function PlayerBar() {
             type="button"
             className="icon-btn"
             onClick={() => usePlayer.getState().next()}
+            disabled={locked}
             aria-label="Nächster Titel"
           >
             <SkipForward size={20} fill="currentColor" />

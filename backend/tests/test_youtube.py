@@ -1,12 +1,9 @@
-"""The preview at the end of the chain, cookies, bot checks and the diagnosis."""
+"""Bot checks, cookies, the diagnosis and the setup of yt-dlp."""
 
 import http.cookiejar
-import re
 import sqlite3
-import subprocess
 from pathlib import Path
 
-import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -14,34 +11,21 @@ from yt_dlp.utils import DownloadError
 
 import backend
 from backend import db
-from backend.audio import preview
 from backend.config import get_config
-from backend.metadata import get_catalog
 from backend.services import diagnostics, resolver, youtube
 from backend.services.youtube import NetworkSettings, Video
-from backend.tests.fakes import SECONDS, video_id
+from backend.tests.fakes import video_id
 
 BOT = "\x1b[0;31mERROR:\x1b[0m [youtube] x: Sign in to confirm you’re not a bot. Use --cookies"
-PREVIEW_URL = "https://cdnt-preview.dzcdn.net/api/x.mp3"
-
-
-@pytest.fixture(scope="session")
-def excerpt(tmp_path_factory):
-    file = tmp_path_factory.mktemp("preview") / "x.mp3"
-    source = ["-f", "lavfi", "-i", "anoisesrc=duration=30", "-ac", "2", "-b:a", "128k"]
-    subprocess.run(["ffmpeg", "-v", "error", *source, str(file)], check=True)
-    return file.read_bytes()
 
 
 @pytest.fixture
-def sources(client, environment, audio_url, excerpt):
-    """YouTube asks for a sign-in, SoundCloud finds nothing, Deezer has an excerpt."""
+def sources(client, environment, audio_url):
+    """YouTube asks for a sign-in, SoundCloud finds nothing."""
 
     class Sources:
         youtube = DownloadError(BOT)
         attempts = 0
-        preview: str | None = PREVIEW_URL
-        preview_answer = httpx.Response(200, content=excerpt)
 
     state = Sources()
 
@@ -51,31 +35,9 @@ def sources(client, environment, audio_url, excerpt):
             raise state.youtube
         return state.youtube
 
-    def deezer(request):
-        # `deezer:7` is found by ISRC, other lookups are for that ID.
-        assert re.fullmatch(r"/track/(isrc:DETEST\d+|7)", request.url.path)
-        body = {
-            "id": 7,
-            "title": "Lied",
-            "artist": {"name": "Testband"},
-            "duration": SECONDS,
-            "preview": state.preview,
-        }
-        return httpx.Response(200, json=body)
-
     environment.setattr(youtube, "watch_url", watch_url)
     environment.setattr(resolver, "search_sounds", lambda *_: [])
-    environment.setattr(
-        get_catalog().provider("deezer").api,
-        "_http",
-        httpx.Client(transport=httpx.MockTransport(deezer)),
-    )
-    environment.setattr(
-        preview,
-        "_client",
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(lambda _: state.preview_answer)),
-    )
-    chain = {"audio_chain": "youtube,soundcloud,deezer_preview", "prefetch_count": 0}
+    chain = {"audio_chain": "youtube,soundcloud", "prefetch_count": 0}
     assert client.put("/api/settings", json=chain).status_code == 200
     state.full = f"{audio_url}/a.webm"
     return state
@@ -88,17 +50,6 @@ def play(client, track, **headers):
 
 def youtube_status(client):
     return next(s for s in client.get("/api/sources").json() if s["name"] == "youtube")
-
-
-def test_preview_plays_and_names_youtube_as_the_reason(client, sources, tracks):
-    response, track = play(client, tracks[0], Range="bytes=100-199")
-    assert response.status_code == 206
-    assert re.fullmatch(r"bytes 100-199/\d+", response.headers["content-range"])
-    assert (track["is_preview"], track["audio_source"]) == (True, "deezer_preview")
-    assert track["resolve_state"] == "ok"
-    # SoundCloud failed later, but that must not hide what happened at YouTube.
-    assert track["resolve_error_source"] == "youtube"
-    assert "YouTube" in track["resolve_error"] and "Bot-Abfrage" in track["resolve_error"]
 
 
 def test_bot_check_is_retried_once_and_reported_as_cookie_problem(client, sources, tracks):
@@ -115,48 +66,16 @@ def test_bot_check_is_retried_once_and_reported_as_cookie_problem(client, source
     assert "Cookies sind abgelaufen" in track["resolve_error"]
 
 
-def test_reason_survives_the_pause_of_youtube(client, sources, tracks):
-    for track in tracks[:4]:
-        _, track = play(client, track)
-    assert sources.attempts == 6
-    assert "gestört" in track["resolve_error"] and "Bot-Abfrage" in track["resolve_error"]
-
-
-def test_seeking_in_a_preview_does_not_ask_youtube_again(client, sources, tracks):
-    for _ in range(3):
-        assert play(client, tracks[0], Range="bytes=0-9")[0].status_code == 206
-    assert sources.attempts == 2
-
-
-def test_full_track_replaces_the_preview_once_youtube_works(client, sources, tracks):
-    play(client, tracks[0])
+def test_track_plays_once_youtube_works(client, sources, tracks):
+    response, track = play(client, tracks[0])
+    assert response.status_code == 502 and track["resolve_state"] == "failed"
     sources.youtube = sources.full
     assert client.post("/api/admin/sources/youtube/reset").status_code == 200
     response, track = play(client, tracks[0], Range="bytes=5000-5999")
     assert response.status_code == 206 and len(response.content) == 1000
-    assert (track["is_preview"], track["audio_source"]) == (False, "youtube")
+    assert track["audio_source"] == "youtube"
     assert track["youtube_id"] == video_id(1) and track["resolve_error"] is None
     assert youtube_status(client)["problem"] is None
-
-
-def test_manual_choice_survives_a_preview(client, sources, tracks):
-    client.put(f"/api/resolve/{tracks[0]['id']}", json={"youtube_id": video_id(9)})
-    response, track = play(client, tracks[0])
-    assert response.status_code == 200 and track["is_preview"]
-    assert (track["resolve_state"], track["youtube_id"]) == ("manual", video_id(9))
-
-
-def test_all_stages_exhausted_names_the_last_one(client, sources, tracks):
-    sources.preview = None
-    response, track = play(client, tracks[0])
-    assert response.status_code == 409
-    assert (track["resolve_state"], track["is_preview"]) == ("failed", False)
-    assert track["resolve_error_source"] == "deezer_preview"
-
-
-def test_preview_address_must_belong_to_deezer(client, sources, tracks):
-    sources.preview = "http://169.254.169.254/latest"
-    assert play(client, tracks[0])[0].status_code == 502
 
 
 # --- Diagnosis --------------------------------------------------------------------------------
@@ -169,7 +88,6 @@ def reference(environment, sources):
     environment.setattr(resolver, "search_videos", lambda *_: [video])
     environment.setattr(resolver, "search_sounds", lambda *_: [sound])
     environment.setattr(youtube, "sound_url", lambda _: sources.full)
-    environment.setattr(preview.DeezerPreviewSource, "_find", lambda *_: "7")
 
 
 def stages(client):
@@ -181,7 +99,7 @@ def test_diagnosis_loads_real_bytes(client, sources, reference, environment):
     environment.setattr(diagnostics, "SAMPLE_BYTES", 100_000)
     sources.youtube = sources.full
     result = stages(client)
-    assert list(result) == ["youtube", "soundcloud", "deezer_preview"]
+    assert list(result) == ["youtube", "soundcloud"]
     for stage in result.values():
         assert stage["status"] == "ok", stage
         assert stage["bytes_loaded"] >= 100_000 and stage["http_status"] == 200
@@ -281,12 +199,34 @@ def test_migration_of_a_populated_database(environment):
     """)
     connection.commit()
     db.run_migrations()
-    row = connection.execute("SELECT youtube_id, resolve_score, is_preview FROM tracks").fetchone()
-    assert row == ("aaaaaaaaaaa", 90, 0)
+    row = connection.execute("SELECT youtube_id, resolve_score FROM tracks").fetchone()
+    assert row == ("aaaaaaaaaaa", 90)
     assert connection.execute("SELECT user_id, value FROM settings").fetchall() == [
-        ("local", "soundcloud,youtube,deezer_preview")
+        ("local", "soundcloud,youtube")
     ]
     assert connection.execute("SELECT count(*) FROM queue").fetchone() == (1,)
+    connection.close()
+
+
+def test_migration_removes_previews(environment):
+    config = Config(Path(backend.__file__).with_name("alembic.ini"))
+    command.upgrade(config, "0003")
+    connection = sqlite3.connect(get_config().database_path)
+    connection.executescript("""
+        INSERT INTO users (id, role, created_at) VALUES ('local', 'admin', '2026-01-01');
+        INSERT INTO tracks (id, title, artist, album, duration_ms, youtube_id, audio_source,
+                            audio_source_id, resolve_state, is_preview, cached_path, created_at)
+            VALUES (1, 'A', 'X', '', 1, NULL, 'deezer_preview', '5', 'ok', 1, '/x', '2026-01-01'),
+                   (2, 'B', 'X', '', 1, 'b', 'youtube', 'b', 'manual', 1, '/x', '2026-01-01'),
+                   (3, 'C', 'X', '', 1, NULL, NULL, NULL, 'failed', 0, NULL, '2026-01-01');
+        INSERT INTO settings (key, value) VALUES ('audio_chain', 'youtube,deezer_preview');
+    """)
+    connection.commit()
+    db.run_migrations()
+    assert connection.execute(
+        "SELECT audio_source, resolve_state, cached_path FROM tracks ORDER BY id"
+    ).fetchall() == [(None, "pending", None), ("youtube", "manual", None), (None, "pending", None)]
+    assert connection.execute("SELECT value FROM settings").fetchall() == [("youtube",)]
     connection.close()
 
 

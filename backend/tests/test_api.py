@@ -167,7 +167,11 @@ def test_every_route_but_health_and_callback_requires_a_user(client):
     collect(app.router.routes)
     assert len(routes) > 25
     open_routes = {path for (path, _), guarded in routes.items() if not guarded}
-    assert open_routes == {"/api/health", "/api/auth/spotify/callback"}
+    assert open_routes == {
+        "/api/health",
+        "/api/auth/config",
+        "/api/auth/spotify/callback",
+    }
 
 
 def test_schema_has_user_id_everywhere_it_belongs(client):
