@@ -61,6 +61,7 @@ database at startup; playlists, favorites and matches are kept.
 | `HOST`, `PORT` | `0.0.0.0`, `8080` | Where the app listens. `127.0.0.1` keeps it on this machine |
 | `AUTH_PROVIDER` | `supabase` | `supabase` with accounts, `local` without any login |
 | `INVITES_REQUIRED` | `false` | Whether new accounts need an invite |
+| `ADMIN_EMAIL` | | Account that becomes the administrator, empty means the first one |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL` | | Another Supabase project, empty means the [Dulidan account](#accounts) |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | | Only for the Spotify adapter |
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8080/api/auth/spotify/callback` | Target of the account link |
@@ -305,7 +306,7 @@ build for `arm64` and `amd64`, Compose picks the right one.
 
 For a fresh Debian, Ubuntu or Raspberry Pi OS (64-bit) with at least 2 GB of memory, at home or
 rented. One command installs Docker, the app, automatic updates and
-[Tailscale](#from-anywhere-with-tailscale):
+[Tailscale](#from-anywhere-with-tailscale), for your own devices only:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh
@@ -315,11 +316,27 @@ It asks you to sign in to Tailscale and prints the HTTPS address at the end. Ope
 PC and [install the app](#install-as-an-app). The app listens on the server itself only, nothing is
 open to the internet. Then sign in to YouTube as described under [Cookies](#2-cookies).
 
+To open it to everybody, use this command instead:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/short1106/dm/HEAD/scripts/server.sh | sh -s -- --public
+```
+
+- It asks for the e-mail of your existing Dulidan account. Only that one becomes the administrator,
+  so no stranger can be faster (`ADMIN_EMAIL`).
+- It asks whether everybody may create an account or only people with an invite (`INVITES_REQUIRED`).
+- [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) publishes the app at
+  `https://<server>.<tailnet>.ts.net`. Visitors need neither Tailscale nor an invitation to it. Its
+  bandwidth is limited, a larger audience needs a domain and a reverse proxy.
+- Both answers are kept in `.env`, running the command again does not ask twice.
+
+Whoever opens the app to the public is responsible for the rights to the music it plays.
+
 A device at home is the better choice: YouTube blocks addresses of data centers much more often.
 
 ### Automatic updates
 
-Every six hours a script on the host looks for a new version of the app and of yt-dlp, builds it and
+Every 15 minutes a script on the host looks for a new version of the app and of yt-dlp, builds it and
 restarts the app. Playback pauses for a few seconds then. If the new version does not start, the
 previous one comes back together with the database from before, and that version is skipped. Installed
 apps on phones and PCs update themselves the next time nothing is playing, so nothing ever has to be
@@ -388,7 +405,7 @@ ones are created at `/registrieren`.
 
 - **Create yours first.** The first account on a server becomes its administrator and takes over
   the playlists, favorites and settings from the time without accounts. Do this before anybody else
-  knows the address.
+  knows the address, or name the account in `ADMIN_EMAIL`.
 - **Everybody has their own** playlists, queue and settings.
 - **Passwords cannot be reset.** Other Dulidan apps encrypt their data with the password, so a reset
   would make that data unreadable.
@@ -476,12 +493,15 @@ should run on one too.
 
 4. Turn Tailscale on on your phone and open the printed address, `https://<server>.<tailnet>.ts.net`.
 
-Use `tailscale serve` and not `tailscale funnel`, which would publish the app on the internet. To link
+Use `tailscale serve` and not `tailscale funnel`, which publishes the app on the internet. If you want
+that, set `ADMIN_EMAIL` first or use [`server.sh --public`](#on-a-server-without-your-pc). To link
 a Spotify account through this address, set `SPOTIFY_REDIRECT_URI` to
 `https://<server>.<tailnet>.ts.net/api/auth/spotify/callback`, add the same URI to the Spotify app
 and restart.
 
 ### Install as an app
+
+"Einstellungen" has a button for it, or the steps where the browser does not allow one:
 
 - **Android (Chrome):** open the HTTPS address, menu ⋮ → "App installieren".
 - **PC and Mac (Chrome, Edge):** open the HTTPS address, or <http://localhost:8080> on the server

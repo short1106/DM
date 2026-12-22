@@ -3,7 +3,7 @@
 # start, the previous one comes back.
 #
 #   scripts/update.sh            update now
-#   scripts/update.sh --install  update every six hours (Linux with systemd)
+#   scripts/update.sh --install  update every 15 minutes (Linux with systemd)
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -48,8 +48,8 @@ UNIT
 Description=Update Dulidan Music regularly
 
 [Timer]
-OnCalendar=*-*-* 04,10,16,22:00:00
-RandomizedDelaySec=30min
+OnCalendar=*:0/15
+RandomizedDelaySec=2min
 Persistent=true
 
 [Install]

@@ -59,10 +59,19 @@ def _adopt_local_data(db: Session, user_id: str) -> None:
         db.execute(update(model.__table__).where(owner == LOCAL_USER_ID).values({owner: user_id}))
 
 
-def load_account(identity: User, invites_required: bool) -> User:
+def _becomes_admin(db: Session, identity: User, admin_email: str) -> bool:
+    accounts = select(func.count()).select_from(UserRow).where(UserRow.id != LOCAL_USER_ID)
+    if not admin_email.strip():
+        return not db.scalar(accounts)
+    wanted = (identity.email or "").casefold() == admin_email.strip().casefold()
+    return wanted and not db.scalar(accounts.where(UserRow.role == "admin"))
+
+
+def load_account(identity: User, invites_required: bool, admin_email: str = "") -> User:
     """Look up a verified identity.
 
-    The first account ever becomes the administrator and takes over what the local user had. With
+    The first account ever, or the one with `admin_email` if that is set, becomes the
+    administrator and takes over what the local user had. With
     `invites_required`, everybody after that comes back with `registered=False` until they have
     used an invite.
     """
@@ -76,11 +85,10 @@ def load_account(identity: User, invites_required: bool) -> User:
     with _lock, session_scope() as db:
         if row := db.get(UserRow, identity.id):
             return _as_user(row)
-        others = select(func.count()).select_from(UserRow).where(UserRow.id != LOCAL_USER_ID)
-        first = not db.scalar(others)
-        if first or not invites_required:
-            row = _create(db, identity, "admin" if first else "user")
-            if first:
+        admin = _becomes_admin(db, identity, admin_email)
+        if admin or not invites_required:
+            row = _create(db, identity, "admin" if admin else "user")
+            if admin:
                 _adopt_local_data(db, row.id)
             return _as_user(row)
     return identity

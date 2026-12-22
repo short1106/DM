@@ -20,6 +20,7 @@ def get_auth_provider() -> AuthProvider:
             config.supabase_url,
             config.supabase_jwks_url,
             invites_required=config.invites_required,
+            admin_email=config.admin_email,
         )
     return LocalSingleUserProvider()
 
