@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api, streamUrl } from '../lib/api';
+import { keys, queryClient } from '../lib/queries';
 import type { ListItem, Track } from '../lib/types';
 
 export interface QueueEntry {
@@ -126,7 +127,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       currentTime: 0,
       duration: entry.track.duration_ms / 1000,
     });
-    audio.src = streamUrl(entry.track.id, index, entry.track.youtube_id);
+    audio.src = streamUrl(entry.track.id, index, entry.track.audio_source_id);
     start();
   };
 
@@ -165,6 +166,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const entry = current();
     if (!entry || !audio.hasAttribute('src')) return;
     set({ playing: false, loading: false, error: 'Der Titel konnte nicht geladen werden.' });
+    void queryClient.invalidateQueries({ queryKey: keys.sources });
     // Media errors carry no response body, the server keeps the reason with the track.
     api
       .get<Track>(`/tracks/${entry.track.id}`)
@@ -335,7 +337,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const swap = (entry: QueueEntry) => (entry.track.id === track.id ? { ...entry, track } : entry);
       const { queue, unshuffled, index, error, playing } = get();
       const isCurrent = queue[index]?.track.id === track.id;
-      const versionChanged = queue[index]?.track.youtube_id !== track.youtube_id;
+      const versionChanged = queue[index]?.track.audio_source_id !== track.audio_source_id;
       set({ queue: queue.map(swap), unshuffled: unshuffled && unshuffled.map(swap) });
       // A newly chosen version replaces the audio that is playing or failed to load.
       if (isCurrent && versionChanged && track.resolve_state === 'manual') {

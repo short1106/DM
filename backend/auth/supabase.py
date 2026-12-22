@@ -1,8 +1,9 @@
 import jwt
 from fastapi import Request
 
-from backend.auth.base import User, load_or_create_user
+from backend.auth.base import User
 from backend.errors import Unauthorized, Unavailable
+from backend.services.accounts import load_account
 
 STREAM_PREFIX = "/api/stream/"
 
@@ -10,9 +11,12 @@ STREAM_PREFIX = "/api/stream/"
 class SupabaseProvider:
     """Verifies Supabase access tokens against the project's public signing keys."""
 
-    def __init__(self, supabase_url: str, jwks_url: str = "") -> None:
+    def __init__(
+        self, supabase_url: str, jwks_url: str = "", *, invites_required: bool = True
+    ) -> None:
         if not supabase_url:
             raise ValueError("AUTH_PROVIDER=supabase requires SUPABASE_URL")
+        self._invites_required = invites_required
         self._issuer = f"{supabase_url.rstrip('/')}/auth/v1"
         self._jwks = jwt.PyJWKClient(
             jwks_url or f"{self._issuer}/.well-known/jwks.json", cache_keys=True, timeout=10
@@ -39,7 +43,8 @@ class SupabaseProvider:
         metadata = claims.get("user_metadata") or {}
         email = claims.get("email") or None
         name = metadata.get("full_name") or metadata.get("name") or email
-        return load_or_create_user(claims["sub"], email, name)
+        identity = User(id=claims["sub"], email=email, display_name=name, registered=False)
+        return load_account(identity, self._invites_required)
 
     @staticmethod
     def _read_token(request: Request) -> str:

@@ -2,12 +2,18 @@
 
 
 class AppError(Exception):
-    status_code = 500
+    """`outage` marks failures of a whole source, as opposed to a single item."""
 
-    def __init__(self, message: str, *, retry_after: int | None = None) -> None:
+    status_code = 500
+    code: str | None = None
+
+    def __init__(
+        self, message: str, *, retry_after: int | None = None, outage: bool = False
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.retry_after = retry_after
+        self.outage = outage
 
 
 class NotFound(AppError):
@@ -30,8 +36,23 @@ class Forbidden(AppError):
     status_code = 403
 
 
+class InviteRequired(Forbidden):
+    code = "invite_required"
+
+
+class RateLimited(AppError):
+    status_code = 429
+    code = "rate_limited"
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            f"Zu viele Anfragen. Versuche es in {retry_after} Sekunden erneut.",
+            retry_after=retry_after,
+        )
+
+
 class UpstreamError(AppError):
-    """Spotify or YouTube could not be reached or answered unexpectedly."""
+    """An external source could not be reached or answered unexpectedly."""
 
     status_code = 502
 
@@ -41,7 +62,7 @@ class Unavailable(AppError):
 
 
 class ResolveFailed(AppError):
-    """No acceptable YouTube video was found for a track."""
+    """No source has an acceptable version of a track."""
 
     status_code = 409
 

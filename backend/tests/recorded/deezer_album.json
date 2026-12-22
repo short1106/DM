@@ -1,0 +1,401 @@
+{
+ "url": "https://api.deezer.com/album/6575789",
+ "status": 200,
+ "body": {
+  "id": 6575789,
+  "title": "Random Access Memories",
+  "upc": "886443927087",
+  "link": "https://www.deezer.com/album/6575789",
+  "cover": "https://api.deezer.com/album/6575789/image",
+  "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+  "genre_id": 113,
+  "genres": {
+   "data": [
+    {
+     "id": 113,
+     "name": "Dance",
+     "picture": "https://api.deezer.com/genre/113/image",
+     "type": "genre"
+    },
+    {
+     "id": 132,
+     "name": "Pop",
+     "picture": "https://api.deezer.com/genre/132/image",
+     "type": "genre"
+    }
+   ]
+  },
+  "label": "Columbia",
+  "nb_tracks": 13,
+  "duration": 4464,
+  "fans": 892390,
+  "release_date": "2013-05-17",
+  "record_type": "album",
+  "available": true,
+  "explicit_lyrics": false,
+  "explicit_content_lyrics": 0,
+  "explicit_content_cover": 0,
+  "contributors": [
+   {
+    "id": 27,
+    "name": "Daft Punk",
+    "link": "https://www.deezer.com/artist/27",
+    "picture": "https://api.deezer.com/artist/27/image",
+    "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+    "radio": true,
+    "type": "artist",
+    "role": "Main"
+   }
+  ],
+  "artist": {
+   "id": 27,
+   "name": "Daft Punk",
+   "picture": "https://api.deezer.com/artist/27/image",
+   "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+   "type": "artist"
+  },
+  "type": "album",
+  "tracks": {
+   "data": [
+    {
+     "id": 67238728,
+     "readable": true,
+     "title": "Give Life Back to Music",
+     "title_short": "Give Life Back to Music",
+     "title_version": "",
+     "link": "https://www.deezer.com/track/67238728",
+     "duration": 274,
+     "rank": 755639,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238729,
+     "readable": true,
+     "title": "The Game of Love",
+     "title_short": "The Game of Love",
+     "title_version": "",
+     "link": "https://www.deezer.com/track/67238729",
+     "duration": 321,
+     "rank": 706922,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238730,
+     "readable": true,
+     "title": "Giorgio by Moroder",
+     "title_short": "Giorgio by Moroder",
+     "title_version": "",
+     "link": "https://www.deezer.com/track/67238730",
+     "duration": 544,
+     "rank": 793082,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238731,
+     "readable": true,
+     "title": "Within",
+     "title_short": "Within",
+     "title_version": "",
+     "link": "https://www.deezer.com/track/67238731",
+     "duration": 228,
+     "rank": 764179,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238732,
+     "readable": true,
+     "title": "Instant Crush (feat. Julian Casablancas)",
+     "title_short": "Instant Crush",
+     "title_version": "(feat. Julian Casablancas)",
+     "link": "https://www.deezer.com/track/67238732",
+     "duration": 337,
+     "rank": 972797,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238733,
+     "readable": true,
+     "title": "Lose Yourself to Dance (feat. Pharrell Williams)",
+     "title_short": "Lose Yourself to Dance",
+     "title_version": "(feat. Pharrell Williams)",
+     "link": "https://www.deezer.com/track/67238733",
+     "duration": 353,
+     "rank": 843964,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238734,
+     "readable": true,
+     "title": "Touch (feat. Paul Williams)",
+     "title_short": "Touch",
+     "title_version": "(feat. Paul Williams)",
+     "link": "https://www.deezer.com/track/67238734",
+     "duration": 498,
+     "rank": 790616,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238735,
+     "readable": true,
+     "title": "Get Lucky (feat. Pharrell Williams and Nile Rodgers)",
+     "title_short": "Get Lucky",
+     "title_version": "(feat. Pharrell Williams and Nile Rodgers)",
+     "link": "https://www.deezer.com/track/67238735",
+     "duration": 367,
+     "rank": 877635,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238736,
+     "readable": true,
+     "title": "Beyond",
+     "title_short": "Beyond",
+     "title_version": "",
+     "link": "https://www.deezer.com/track/67238736",
+     "duration": 290,
+     "rank": 655520,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238737,
+     "readable": true,
+     "title": "Motherboard",
+     "title_short": "Motherboard",
+     "title_version": "",
+     "link": "https://www.deezer.com/track/67238737",
+     "duration": 341,
+     "rank": 619274,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238738,
+     "readable": true,
+     "title": "Fragments of Time (feat. Todd Edwards)",
+     "title_short": "Fragments of Time",
+     "title_version": "(feat. Todd Edwards)",
+     "link": "https://www.deezer.com/track/67238738",
+     "duration": 279,
+     "rank": 679412,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238739,
+     "readable": true,
+     "title": "Doin' it Right (feat. Panda Bear)",
+     "title_short": "Doin' it Right",
+     "title_version": "(feat. Panda Bear)",
+     "link": "https://www.deezer.com/track/67238739",
+     "duration": 251,
+     "rank": 687666,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    },
+    {
+     "id": 67238740,
+     "readable": true,
+     "title": "Contact",
+     "title_short": "Contact",
+     "title_version": "",
+     "link": "https://www.deezer.com/track/67238740",
+     "duration": 381,
+     "rank": 669588,
+     "explicit_lyrics": false,
+     "explicit_content_lyrics": 0,
+     "explicit_content_cover": 0,
+     "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "type": "artist"
+     },
+     "album": {
+      "id": 6575789,
+      "title": "Random Access Memories",
+      "cover": "https://api.deezer.com/album/6575789/image",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+      "type": "album"
+     },
+     "type": "track"
+    }
+   ]
+  }
+ }
+}

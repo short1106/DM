@@ -8,10 +8,16 @@ services:
     restart: unless-stopped
     init: true
     environment:
+      METADATA_PROVIDER: ${METADATA_PROVIDER:-deezer}
+      # A single dash keeps an empty value, which switches the fallback off.
+      METADATA_FALLBACK: ${METADATA_FALLBACK-itunes}
+      AUDIO_CHAIN: ${AUDIO_CHAIN:-youtube,soundcloud}
+      MAX_CONCURRENT_DOWNLOADS: ${MAX_CONCURRENT_DOWNLOADS:-3}
+      CACHE_MAX_GB: ${CACHE_MAX_GB:-20}
+      INVITES_REQUIRED: ${INVITES_REQUIRED:-true}
       SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
       SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
       SPOTIFY_REDIRECT_URI: ${SPOTIFY_REDIRECT_URI:-http://127.0.0.1:8080/api/auth/spotify/callback}
-      CACHE_MAX_GB: ${CACHE_MAX_GB:-10}
       AUTH_PROVIDER: ${AUTH_PROVIDER:-local}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}

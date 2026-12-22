@@ -144,7 +144,8 @@ def serve_audio(directory: Path) -> str:
         subprocess.run(
             [
                 *("ffmpeg", "-v", "error", "-y", "-f", "lavfi"),
-                *("-i", f"sine=frequency=330:duration={SECONDS}", "-c:a", codec),
+                *("-i", f"sine=frequency=330:duration={SECONDS}", "-ac", "2", "-c:a", codec),
+                *("-b:a", "160k", *(("-vbr", "off") if codec == "libopus" else ())),
                 str(directory / name),
             ],
             check=True,

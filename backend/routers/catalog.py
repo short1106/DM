@@ -1,98 +1,101 @@
-"""Search and catalogue pages, backed by Spotify metadata."""
+"""Search and catalogue pages, backed by the configured metadata provider."""
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Query
 
 from backend.auth import CurrentUser
-from backend.deps import Db, Spotify
+from backend.deps import Db, Metadata
+from backend.metadata import AlbumMeta, ArtistMeta, PlaylistMeta, make_ref
+from backend.metadata.spotify import SpotifyProvider
 from backend.schemas import (
     AlbumDetail,
     AlbumOut,
     ArtistDetail,
     ArtistOut,
+    RemotePlaylistOut,
     SearchOut,
     SearchType,
-    SpotifyPlaylistOut,
     TrackOut,
 )
-from backend.services.library import cover_of, get_track_by_any_id, upsert_tracks
+from backend.services.library import get_track_by_any_id, upsert_tracks
+from backend.services.ratelimit import search_limit
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 
 
-def _album(album: dict[str, Any]) -> AlbumOut:
-    artists = album.get("artists") or []
+def _album(album: AlbumMeta) -> AlbumOut:
     return AlbumOut(
-        id=album["id"],
-        name=album["name"],
-        artist=", ".join(artist["name"] for artist in artists),
-        artist_id=artists[0]["id"] if artists else None,
-        cover_url=cover_of(album.get("images")),
-        release_date=album.get("release_date") or "",
-        total_tracks=album.get("total_tracks") or 0,
+        id=make_ref(album.source, album.source_id),
+        name=album.name,
+        artist=album.artist,
+        artist_id=make_ref(album.source, album.artist_id) if album.artist_id else None,
+        cover_url=album.cover_url,
+        release_date=album.release_date,
+        total_tracks=album.total_tracks,
     )
 
 
-def _artist(artist: dict[str, Any]) -> ArtistOut:
-    return ArtistOut(id=artist["id"], name=artist["name"], image_url=cover_of(artist.get("images")))
-
-
-def _playlist(playlist: dict[str, Any]) -> SpotifyPlaylistOut:
-    contents = playlist.get("items") or playlist.get("tracks") or {}
-    return SpotifyPlaylistOut(
-        id=playlist["id"],
-        name=playlist["name"],
-        owner=(playlist.get("owner") or {}).get("display_name") or "",
-        cover_url=cover_of(playlist.get("images")),
-        total_tracks=contents.get("total"),
+def _artist(artist: ArtistMeta) -> ArtistOut:
+    return ArtistOut(
+        id=make_ref(artist.source, artist.source_id), name=artist.name, image_url=artist.image_url
     )
 
 
-@router.get("/search")
+def _playlist(playlist: PlaylistMeta) -> RemotePlaylistOut:
+    return RemotePlaylistOut(
+        id=make_ref(playlist.source, playlist.source_id),
+        name=playlist.name,
+        owner=playlist.owner,
+        cover_url=playlist.cover_url,
+        total_tracks=playlist.total_tracks,
+    )
+
+
+@router.get("/search", dependencies=[search_limit])
 def search(
     user: CurrentUser,
     db: Db,
-    spotify: Spotify,
+    catalog: Metadata,
     q: Annotated[str, Query(min_length=1, max_length=200)],
     type: SearchType = "track",
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> SearchOut:
-    items = spotify.search(q, type, limit)
+    hits = catalog.search(q, type, limit)
     match type:
         case "track":
-            return SearchOut(type=type, tracks=upsert_tracks(db, items))
+            return SearchOut(type=type, tracks=upsert_tracks(db, hits))
         case "album":
-            return SearchOut(type=type, albums=[_album(item) for item in items])
+            return SearchOut(type=type, albums=[_album(hit) for hit in hits])
         case "artist":
-            return SearchOut(type=type, artists=[_artist(item) for item in items])
+            return SearchOut(type=type, artists=[_artist(hit) for hit in hits])
         case "playlist":
-            return SearchOut(type=type, playlists=[_playlist(item) for item in items])
+            return SearchOut(type=type, playlists=[_playlist(hit) for hit in hits])
 
 
 @router.get("/tracks/{track_id}")
-def read_track(track_id: str, user: CurrentUser, db: Db, spotify: Spotify) -> TrackOut:
-    """Accepts a local track ID or a Spotify track ID."""
-    return get_track_by_any_id(db, spotify, track_id)
+def read_track(track_id: str, user: CurrentUser, db: Db, catalog: Metadata) -> TrackOut:
+    """Accepts a local track ID or a catalogue ID such as `deezer:3135556`."""
+    return get_track_by_any_id(db, catalog, track_id)
 
 
 @router.get("/albums/{album_id}")
-def read_album(album_id: str, user: CurrentUser, db: Db, spotify: Spotify) -> AlbumDetail:
-    album, items = spotify.album(album_id)
-    return AlbumDetail(**_album(album).model_dump(), tracks=upsert_tracks(db, items, album))
+def read_album(album_id: str, user: CurrentUser, db: Db, catalog: Metadata) -> AlbumDetail:
+    album = catalog.album(album_id)
+    return AlbumDetail(**_album(album).model_dump(), tracks=upsert_tracks(db, album.tracks))
 
 
 @router.get("/artists/{artist_id}")
-def read_artist(artist_id: str, user: CurrentUser, db: Db, spotify: Spotify) -> ArtistDetail:
-    artist = spotify.artist(artist_id)
-    items = spotify.artist_tracks(artist)
-    albums = [_album(album) for album in spotify.artist_albums(artist_id)]
+def read_artist(artist_id: str, user: CurrentUser, db: Db, catalog: Metadata) -> ArtistDetail:
+    artist = catalog.artist(artist_id)
     return ArtistDetail(
-        **_artist(artist).model_dump(), tracks=upsert_tracks(db, items), albums=albums
+        **_artist(artist).model_dump(),
+        tracks=upsert_tracks(db, artist.tracks),
+        albums=[_album(album) for album in artist.albums],
     )
 
 
 @router.get("/spotify/playlists")
-def read_spotify_playlists(user: CurrentUser, spotify: Spotify) -> list[SpotifyPlaylistOut]:
+def read_spotify_playlists(user: CurrentUser) -> list[RemotePlaylistOut]:
     """Playlists of the linked Spotify account, offered for import."""
-    return [_playlist(playlist) for playlist in spotify.user_playlists(user.id)]
+    return [_playlist(playlist) for playlist in SpotifyProvider().user_playlists(user.id)]

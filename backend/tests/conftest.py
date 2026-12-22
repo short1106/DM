@@ -2,8 +2,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import auth, config, db
-from backend.services import audio, resolver, spotify, youtube
+from backend import auth, config, db, metadata
+from backend.services import audio, health, ratelimit, resolver, spotify, youtube
 from backend.tests.fakes import FakeSpotify, fake_search, serve_audio
 
 CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36"
@@ -25,9 +25,20 @@ def environment(tmp_path, monkeypatch):
     (tmp_path / "cookies").mkdir()
     monkeypatch.setenv("SPOTIFY_CLIENT_ID", "client")
     monkeypatch.setenv("SPOTIFY_CLIENT_SECRET", "secret")
+    # The tests of the Spotify adapter run without fallbacks, others choose their own sources.
+    monkeypatch.setenv("METADATA_PROVIDER", "spotify")
+    monkeypatch.setenv("METADATA_FALLBACK", "")
+    monkeypatch.setenv("AUDIO_CHAIN", "youtube")
+    monkeypatch.setenv("INVITES_REQUIRED", "false")
+    ratelimit.limiter.reset()
     caches = (
-        config.get_config, db.get_engine, db._session_factory, auth.get_auth_provider
-    )  # fmt: skip
+        config.get_config,
+        db.get_engine,
+        db._session_factory,
+        auth.get_auth_provider,
+        metadata.get_catalog,
+        health.get_health,
+    )
     for cache in caches:
         cache.cache_clear()
     yield monkeypatch

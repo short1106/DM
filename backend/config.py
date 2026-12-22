@@ -4,17 +4,28 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def split_names(value: str) -> list[str]:
+    return [name.strip() for name in value.split(",") if name.strip()]
 
 
 class Config(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    metadata_provider: Literal["deezer", "itunes", "spotify"] = "deezer"
+    metadata_fallback: str = "itunes"
+    audio_chain: str = "youtube,soundcloud"
+
+    # Optional, only used when Spotify is chosen as a source or for importing from it.
     spotify_client_id: str = ""
     spotify_client_secret: str = ""
     spotify_redirect_uri: str = "http://127.0.0.1:8080/api/auth/spotify/callback"
 
-    cache_max_gb: float = 10.0
+    cache_max_gb: float = 20.0
+    max_concurrent_downloads: int = Field(default=3, ge=1, le=20)
     data_dir: Path = Path("./data")
     cache_dir: Path = Path("./cache")
     cookies_dir: Path = Path("./cookies")
@@ -23,6 +34,11 @@ class Config(BaseSettings):
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_jwks_url: str = ""
+    invites_required: bool = True
+
+    @property
+    def metadata_fallback_list(self) -> list[str]:
+        return split_names(self.metadata_fallback)
 
     @property
     def database_path(self) -> Path:

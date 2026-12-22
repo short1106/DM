@@ -1,8 +1,8 @@
-import { Library, ListMusic, LogOut, Plus, Search, Settings, User } from 'lucide-react';
+import { Library, ListMusic, LogOut, Plus, Search, Settings, ShieldCheck, TriangleAlert, User } from 'lucide-react';
 import { useEffect } from 'react';
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { usePlaylists } from '../lib/queries';
+import { useDegradedSources, usePlaylists } from '../lib/queries';
 import { usePlayer } from '../player/store';
 import { useShortcuts } from '../player/useShortcuts';
 import { Cover } from './Cover';
@@ -74,11 +74,32 @@ function Header() {
         >
           <User size={18} aria-hidden />
         </span>
+        {user?.role === 'admin' && (
+          <Link to="/admin" className="icon-btn" aria-label="Verwaltung" title="Verwaltung">
+            <ShieldCheck size={18} />
+          </Link>
+        )}
         <button type="button" className="icon-btn" onClick={signOut} aria-label="Abmelden" title="Abmelden">
           <LogOut size={18} />
         </button>
       </div>
     </header>
+  );
+}
+
+function SourceBanner() {
+  const degraded = useDegradedSources();
+  if (!degraded.length) return null;
+  const names = new Intl.ListFormat('de').format(degraded.map((source) => source.label));
+  const minutes = Math.max(1, Math.ceil(Math.max(...degraded.map((source) => source.retry_in)) / 60));
+  return (
+    <p role="status" className="flex items-center gap-3 border-b border-line bg-raised px-4 py-2 text-sm md:px-8">
+      <TriangleAlert size={16} className="shrink-0 text-accent" aria-hidden />
+      <span>
+        {names} {degraded.length > 1 ? 'sind' : 'ist'} gerade gestört. Nächster Versuch in{' '}
+        {minutes === 1 ? 'einer Minute' : `${minutes} Minuten`}, bereits geladene Titel laufen weiter.
+      </span>
+    </p>
   );
 }
 
@@ -106,21 +127,23 @@ function BottomNavigation() {
 }
 
 export function Layout() {
-  const { signedOut } = useAuth();
+  const { signedOut, needsInvite } = useAuth();
   const { pathname } = useLocation();
   useShortcuts();
 
   useEffect(() => {
     // Without the server there is nothing to restore, the pages show the error.
-    if (!signedOut) usePlayer.getState().restore().catch(() => undefined);
-  }, [signedOut]);
+    if (!signedOut && !needsInvite) usePlayer.getState().restore().catch(() => undefined);
+  }, [signedOut, needsInvite]);
 
   if (signedOut) return <Navigate to="/login" replace />;
+  if (needsInvite) return <Navigate to="/einladung" replace />;
   return (
     <div className="flex h-dvh flex-col">
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
+          <SourceBanner />
           <Header />
           <main key={pathname} className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-3 md:px-8">
             <Outlet />

@@ -1,6 +1,5 @@
 """Queue, YouTube matching and audio delivery."""
 
-import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Header
@@ -11,20 +10,20 @@ from sqlalchemy import delete, func, select
 from backend.auth import CurrentUser
 from backend.db import session_scope
 from backend.deps import Audio, Db
-from backend.errors import NotFound
+from backend.errors import AppError, NotFound
 from backend.models import QueueItem
 from backend.schemas import CandidateOut, ItemOut, QueueUpdate, ResolveOverride, TrackOut
-from backend.services.audio import choose_format
+from backend.services.audio import SourceOptions, choose_format, source_options
 from backend.services.library import get_track, read_settings, require_tracks
-from backend.services.youtube import NetworkSettings
+from backend.services.ratelimit import limiter
 
 router = APIRouter(prefix="/api", tags=["playback"])
 
 
-def _settings_of(user_id: str) -> tuple[dict[str, str], NetworkSettings]:
+def _settings_of(user_id: str) -> tuple[dict[str, str], SourceOptions]:
     with session_scope() as db:
         settings = read_settings(db, user_id)
-    return settings, NetworkSettings(settings["cookies_path"], settings["proxy"])
+        return settings, source_options(db, settings)
 
 
 # --- Queue ------------------------------------------------------------------------------------
@@ -82,8 +81,8 @@ def remove_from_queue(item_id: int, user: CurrentUser, db: Db) -> None:
 
 @router.get("/resolve/{track_id}/candidates")
 def read_candidates(track_id: int, user: CurrentUser, audio: Audio) -> list[CandidateOut]:
-    _, network = _settings_of(user.id)
-    candidates = audio.candidates(track_id, network)
+    _, options = _settings_of(user.id)
+    candidates = audio.candidates(track_id, options.network)
     with session_scope() as db:
         selected = get_track(db, track_id).youtube_id
     return [
@@ -104,10 +103,10 @@ def read_candidates(track_id: int, user: CurrentUser, audio: Audio) -> list[Cand
 
 
 @router.put("/resolve/{track_id}")
-def override_match(
+async def override_match(
     track_id: int, body: ResolveOverride, user: CurrentUser, audio: Audio
 ) -> TrackOut:
-    return audio.override(track_id, body.youtube_id)
+    return await audio.override(track_id, body.youtube_id)
 
 
 # --- Stream -----------------------------------------------------------------------------------
@@ -129,13 +128,16 @@ async def stream(
 
     `pos` is the queue index being played and only steers prefetching.
     """
-    settings, network = await run_in_threadpool(_settings_of, user.id)
+    limiter.start_stream(user.id, track_id)
+    settings, options = await run_in_threadpool(_settings_of, user.id)
     audio_format = choose_format(user_agent, settings["audio_format"])
-    job = audio.request(track_id, audio_format, network)
-    # Shielded: other listeners may share the job, and a finished file is worth keeping.
-    path = await asyncio.shield(asyncio.wrap_future(job))
+    try:
+        path = await audio.play(user.id, track_id, audio_format, options)
+    except AppError:
+        limiter.stream_failed(user.id)
+        raise
     # Scheduled before the body is sent, so a slow or aborted transfer cannot delay it.
-    await run_in_threadpool(audio.prefetch_after, user.id, track_id, pos, user_agent)
+    await audio.prefetch_after(user.id, track_id, pos, user_agent)
     return FileResponse(
         path,
         media_type=audio_format.media_type,

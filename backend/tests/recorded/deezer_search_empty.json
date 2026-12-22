@@ -1,0 +1,8 @@
+{
+ "url": "https://api.deezer.com/search?q=qqxzzv+wwkjq&limit=3",
+ "status": 200,
+ "body": {
+  "data": [],
+  "total": 0
+ }
+}

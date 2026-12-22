@@ -5,7 +5,9 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from backend.db import session_scope
+from backend.metadata import Catalog, get_catalog
 from backend.services.audio import AudioService, get_audio
+from backend.services.health import SourceHealth, get_health
 from backend.services.spotify import SpotifyClient, get_spotify
 
 
@@ -17,4 +19,13 @@ def _session() -> Iterator[Session]:
 # Function scope commits before the response is sent, so clients can read their own writes.
 Db = Annotated[Session, Depends(_session, scope="function")]
 Spotify = Annotated[SpotifyClient, Depends(get_spotify)]
-Audio = Annotated[AudioService, Depends(get_audio)]
+
+
+async def _audio() -> AudioService:
+    # Asynchronous so that it runs on the event loop the service belongs to.
+    return get_audio()
+
+
+Audio = Annotated[AudioService, Depends(_audio)]
+Metadata = Annotated[Catalog, Depends(get_catalog)]
+Health = Annotated[SourceHealth, Depends(get_health)]

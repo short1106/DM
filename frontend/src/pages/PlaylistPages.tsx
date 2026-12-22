@@ -23,11 +23,15 @@ import {
   useUpdatePlaylist,
 } from '../lib/queries';
 import { toast } from '../lib/toast';
-import type { PlaylistDetail, SpotifyPlaylist } from '../lib/types';
+import type { PlaylistDetail, RemotePlaylist } from '../lib/types';
 import { usePlayer } from '../player/store';
 
-/** Links and URIs contain slashes, so only the ID goes into the request path. */
-const extractPlaylistId = (text: string) => text.match(/(?:playlist[/:]|^)([A-Za-z0-9]{22})(?![A-Za-z0-9])/)?.[1];
+/** Links contain slashes, so they are reduced to `source:id` for the request path. */
+function extractPlaylist(text: string): string | undefined {
+  const link = text.match(/(deezer|spotify)(?:\.com\/(?:[\w-]+\/)*|:)playlist[/:](\w+)/i);
+  if (link) return `${link[1].toLowerCase()}:${link[2]}`;
+  return /^(\d{1,20}|[A-Za-z0-9]{22})$/.test(text) ? text : undefined;
+}
 
 function ImportDialog({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
@@ -37,7 +41,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   const [invalid, setInvalid] = useState(false);
   const own = useQuery({
     queryKey: ['spotify-playlists'],
-    queryFn: () => api.get<SpotifyPlaylist[]>('/spotify/playlists'),
+    queryFn: () => api.get<RemotePlaylist[]>('/spotify/playlists'),
     enabled: user?.spotify_connected ?? false,
   });
 
@@ -50,16 +54,16 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const id = extractPlaylistId(text.trim());
+    const id = extractPlaylist(text.trim());
     setInvalid(!id);
     if (id) start(id);
   };
 
   return (
-    <Dialog title="Von Spotify importieren" onClose={onClose}>
+    <Dialog title="Playlist importieren" onClose={onClose}>
       <form onSubmit={submit}>
         <label className="block text-sm">
-          Link oder ID der Playlist
+          Link oder ID einer Deezer-Playlist
           <input
             className="field mt-1"
             value={text}
@@ -68,21 +72,22 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             autoFocus
           />
         </label>
-        {invalid && <p className="mt-2 text-sm text-alert">Das ist kein Link und keine ID einer Spotify-Playlist.</p>}
+        {invalid && <p className="mt-2 text-sm text-alert">Das ist weder Link noch ID einer Playlist.</p>}
         {importPlaylist.error && <p className="mt-2 text-sm text-alert">{importPlaylist.error.message}</p>}
         <button type="submit" className="btn btn-primary mt-4" disabled={!text.trim() || importPlaylist.isPending}>
           {importPlaylist.isPending ? 'Wird importiert …' : 'Importieren'}
         </button>
       </form>
-      {!user?.spotify_connected ? (
+      {user?.spotify_available && !user.spotify_connected && (
         <p className="mt-5 border-t border-line pt-4 text-sm text-mist">
-          Spotify gibt Playlists nur an Besitzer und Mitwirkende heraus. Verbinde dafür dein Konto in den{' '}
+          Für Playlists von Spotify verbinde dein Konto in den{' '}
           <Link to="/einstellungen" className="text-accent underline">
             Einstellungen
           </Link>
           .
         </p>
-      ) : (
+      )}
+      {user?.spotify_connected && (
         <section className="mt-5 border-t border-line pt-4">
           <h3 className="mb-2 text-sm font-semibold">Deine Spotify-Playlists</h3>
           {own.isPending && <RowSkeleton rows={4} />}
@@ -126,7 +131,7 @@ export function PlaylistsPage() {
             <Plus size={18} aria-hidden /> Anlegen
           </button>
           <button type="button" className="btn" onClick={() => setImporting(true)}>
-            <Download size={18} aria-hidden /> Von Spotify importieren
+            <Download size={18} aria-hidden /> Importieren
           </button>
         </div>
       </div>
@@ -135,7 +140,7 @@ export function PlaylistsPage() {
       ) : !data ? (
         <CardSkeleton />
       ) : data.length === 0 ? (
-        <Empty title="Noch keine Playlist">Lege eine an oder importiere eine von Spotify.</Empty>
+        <Empty title="Noch keine Playlist">Lege eine an oder importiere eine von Deezer.</Empty>
       ) : (
         <div className="card-grid">
           {data.map((playlist) => (

@@ -3,7 +3,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from backend.auth import CurrentUser
-from backend.deps import Db, Spotify
+from backend.deps import Db, Metadata
 from backend.errors import Conflict, NotFound
 from backend.models import Playlist, PlaylistItem, Setting, Track, utcnow
 from backend.schemas import (
@@ -16,13 +16,12 @@ from backend.schemas import (
     PlaylistUpdate,
 )
 from backend.services.library import (
-    cover_of,
     get_track,
     require_tracks,
     upsert_tracks,
     write_setting,
 )
-from backend.services.spotify import parse_playlist_id
+from backend.services.ratelimit import playlist_limit
 
 router = APIRouter(prefix="/api", tags=["playlists"])
 
@@ -54,6 +53,8 @@ def _detail(db: Session, playlist: Playlist) -> PlaylistDetail:
         id=playlist.id,
         name=playlist.name,
         description=playlist.description,
+        source=playlist.source,
+        source_id=playlist.source_id,
         spotify_id=playlist.spotify_id,
         cover_url=playlist.cover_url or fallback,
         created_at=playlist.created_at,
@@ -107,6 +108,8 @@ def list_playlists(user: CurrentUser, db: Db) -> list[PlaylistOut]:
             id=playlist.id,
             name=playlist.name,
             description=playlist.description,
+            source=playlist.source,
+            source_id=playlist.source_id,
             spotify_id=playlist.spotify_id,
             cover_url=playlist.cover_url or cover,
             created_at=playlist.created_at,
@@ -117,7 +120,7 @@ def list_playlists(user: CurrentUser, db: Db) -> list[PlaylistOut]:
     ]
 
 
-@router.post("/playlists", status_code=201)
+@router.post("/playlists", status_code=201, dependencies=[playlist_limit])
 def create_playlist(body: PlaylistCreate, user: CurrentUser, db: Db) -> PlaylistDetail:
     playlist = Playlist(user_id=user.id, name=body.name, description=body.description)
     db.add(playlist)
@@ -130,7 +133,7 @@ def read_playlist(playlist_id: int, user: CurrentUser, db: Db) -> PlaylistDetail
     return _detail(db, _owned(db, user.id, playlist_id))
 
 
-@router.patch("/playlists/{playlist_id}")
+@router.patch("/playlists/{playlist_id}", dependencies=[playlist_limit])
 def update_playlist(
     playlist_id: int, body: PlaylistUpdate, user: CurrentUser, db: Db
 ) -> PlaylistDetail:
@@ -141,12 +144,12 @@ def update_playlist(
     return _detail(db, playlist)
 
 
-@router.delete("/playlists/{playlist_id}", status_code=204)
+@router.delete("/playlists/{playlist_id}", status_code=204, dependencies=[playlist_limit])
 def delete_playlist(playlist_id: int, user: CurrentUser, db: Db) -> None:
     db.delete(_owned(db, user.id, playlist_id))
 
 
-@router.post("/playlists/{playlist_id}/items", status_code=201)
+@router.post("/playlists/{playlist_id}/items", status_code=201, dependencies=[playlist_limit])
 def add_items(
     playlist_id: int, body: PlaylistItemsAdd, user: CurrentUser, db: Db
 ) -> PlaylistDetail:
@@ -156,7 +159,9 @@ def add_items(
     return _detail(db, playlist)
 
 
-@router.delete("/playlists/{playlist_id}/items/{item_id}", status_code=204)
+@router.delete(
+    "/playlists/{playlist_id}/items/{item_id}", status_code=204, dependencies=[playlist_limit]
+)
 def remove_item(playlist_id: int, item_id: int, user: CurrentUser, db: Db) -> None:
     playlist = _owned(db, user.id, playlist_id)
     removed = db.execute(
@@ -171,7 +176,7 @@ def remove_item(playlist_id: int, item_id: int, user: CurrentUser, db: Db) -> No
     playlist.updated_at = utcnow()
 
 
-@router.put("/playlists/{playlist_id}/reorder")
+@router.put("/playlists/{playlist_id}/reorder", dependencies=[playlist_limit])
 def reorder_items(
     playlist_id: int, body: PlaylistReorder, user: CurrentUser, db: Db
 ) -> PlaylistDetail:
@@ -191,19 +196,22 @@ def reorder_items(
     return _detail(db, playlist)
 
 
-@router.post("/playlists/{spotify_playlist_id}/import", status_code=201)
-def import_playlist(
-    spotify_playlist_id: str, user: CurrentUser, db: Db, spotify: Spotify
-) -> PlaylistDetail:
-    """Copy a Spotify playlist. Every import creates a new, independent playlist."""
-    source, items = spotify.playlist(parse_playlist_id(spotify_playlist_id), user.id)
-    tracks = upsert_tracks(db, items)
+@router.post("/playlists/{reference}/import", status_code=201, dependencies=[playlist_limit])
+def import_playlist(reference: str, user: CurrentUser, db: Db, catalog: Metadata) -> PlaylistDetail:
+    """Copy a public Deezer playlist or a Spotify playlist of the linked account.
+
+    Every import creates a new, independent playlist.
+    """
+    source = catalog.playlist(reference, user.id)
+    tracks = upsert_tracks(db, source.tracks)
     playlist = Playlist(
         user_id=user.id,
-        name=source["name"][:200] or "Importierte Playlist",
-        description=(source.get("description") or "")[:1000],
-        spotify_id=source["id"],
-        cover_url=cover_of(source.get("images")),
+        name=source.name[:200] or "Importierte Playlist",
+        description=source.description[:1000],
+        source=source.source,
+        source_id=source.source_id,
+        spotify_id=source.source_id if source.source == "spotify" else None,
+        cover_url=source.cover_url,
     )
     db.add(playlist)
     db.flush()
@@ -234,7 +242,7 @@ def read_favorites(user: CurrentUser, db: Db) -> FavoritesOut:
     return _favorites_out(db, _favorites(db, user.id))
 
 
-@router.put("/favorites/{track_id}")
+@router.put("/favorites/{track_id}", dependencies=[playlist_limit])
 def add_favorite(track_id: int, user: CurrentUser, db: Db) -> FavoritesOut:
     get_track(db, track_id)
     playlist = _favorites(db, user.id)
@@ -248,7 +256,7 @@ def add_favorite(track_id: int, user: CurrentUser, db: Db) -> FavoritesOut:
     return _favorites_out(db, playlist)
 
 
-@router.delete("/favorites/{track_id}")
+@router.delete("/favorites/{track_id}", dependencies=[playlist_limit])
 def remove_favorite(track_id: int, user: CurrentUser, db: Db) -> FavoritesOut:
     playlist = _favorites(db, user.id)
     if playlist is not None:

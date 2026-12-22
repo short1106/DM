@@ -47,10 +47,20 @@ function SpotifyAccount() {
   );
 }
 
-function PlaybackForm({ initial }: { initial: Settings }) {
+const CHAINS = [
+  { value: 'youtube,soundcloud', label: 'YouTube, dann SoundCloud' },
+  { value: 'soundcloud,youtube', label: 'SoundCloud, dann YouTube' },
+  { value: 'youtube', label: 'Nur YouTube' },
+  { value: 'soundcloud', label: 'Nur SoundCloud' },
+];
+
+function PlaybackForm({ initial, isAdmin }: { initial: Settings; isAdmin: boolean }) {
   const [form, setForm] = useState(initial);
   const save = useMutation({
-    mutationFn: () => api.put<Settings>('/settings', form),
+    mutationFn: () => {
+      const { cookies_path, proxy, ...personal } = form;
+      return api.put<Settings>('/settings', isAdmin ? { ...personal, cookies_path, proxy } : personal);
+    },
     onSuccess: (settings) => {
       queryClient.setQueryData(keys.settings, settings);
       setForm(settings);
@@ -67,6 +77,23 @@ function PlaybackForm({ initial }: { initial: Settings }) {
         save.mutate();
       }}
     >
+      <label className="block">
+        Audioquellen
+        <select
+          className="field mt-1"
+          value={form.audio_chain}
+          onChange={(event) => change({ audio_chain: event.target.value })}
+        >
+          {CHAINS.map((chain) => (
+            <option key={chain.value} value={chain.value}>
+              {chain.label}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-sm text-mist">
+          Passt bei der ersten Quelle keine Version, ist die nächste an der Reihe.
+        </span>
+      </label>
       <label className="block">
         Audioformat
         <select
@@ -91,27 +118,32 @@ function PlaybackForm({ initial }: { initial: Settings }) {
           onChange={(event) => change({ prefetch_count: event.target.valueAsNumber || 0 })}
         />
       </label>
-      <label className="block">
-        Cookie-Datei
-        <input
-          className="field mt-1"
-          value={form.cookies_path}
-          placeholder="cookies.txt"
-          onChange={(event) => change({ cookies_path: event.target.value })}
-        />
-        <span className="mt-1 block text-sm text-mist">
-          Dateiname im Ordner „cookies“ auf dem Server. Hilft, wenn YouTube Downloads blockiert.
-        </span>
-      </label>
-      <label className="block">
-        Proxy
-        <input
-          className="field mt-1"
-          value={form.proxy}
-          placeholder="socks5://host:1080"
-          onChange={(event) => change({ proxy: event.target.value })}
-        />
-      </label>
+      {isAdmin && (
+        <>
+          <label className="block">
+            Cookie-Datei
+            <input
+              className="field mt-1"
+              value={form.cookies_path}
+              placeholder="cookies.txt"
+              onChange={(event) => change({ cookies_path: event.target.value })}
+            />
+            <span className="mt-1 block text-sm text-mist">
+              Dateiname im Ordner „cookies“ auf dem Server. Hilft, wenn YouTube Downloads blockiert.
+            </span>
+          </label>
+          <label className="block">
+            Proxy
+            <input
+              className="field mt-1"
+              value={form.proxy}
+              placeholder="socks5://host:1080"
+              onChange={(event) => change({ proxy: event.target.value })}
+            />
+            <span className="mt-1 block text-sm text-mist">Cookie-Datei und Proxy gelten für alle Nutzer.</span>
+          </label>
+        </>
+      )}
       <button type="submit" className="btn btn-primary" disabled={save.isPending}>
         Speichern
       </button>
@@ -128,17 +160,18 @@ const SHORTCUTS = [
 ];
 
 export function SettingsPage() {
+  const { user } = useAuth();
   const { data, error, refetch } = useSettings();
   return (
     <div className="max-w-xl">
       <h1 className="mb-6 text-3xl font-bold">Einstellungen</h1>
-      <SpotifyAccount />
+      {user?.spotify_available && <SpotifyAccount />}
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Wiedergabe</h2>
         {error ? (
           <Failure error={error} retry={refetch} />
         ) : data ? (
-          <PlaybackForm initial={data} />
+          <PlaybackForm initial={data} isAdmin={user?.role === 'admin'} />
         ) : (
           <div role="status" aria-label="Wird geladen" className="space-y-5">
             {[0, 1, 2, 3].map((row) => (

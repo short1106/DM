@@ -7,6 +7,17 @@ export function formatTime(seconds: number): string {
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
+export function formatBytes(bytes: number): string {
+  const megabytes = bytes / 1024 ** 2;
+  const [value, unit] = megabytes < 1024 ? [megabytes, 'MB'] : [megabytes / 1024, 'GB'];
+  return `${value.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ${unit}`;
+}
+
+/** The server sends UTC without a zone marker. */
+export function formatDate(timestamp: string): string {
+  return new Date(`${timestamp}Z`).toLocaleDateString('de-DE', { dateStyle: 'medium' });
+}
+
 export function countTracks(count: number): string {
   return count === 1 ? '1 Titel' : `${count} Titel`;
 }

@@ -30,7 +30,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.hostname === 'i.scdn.co',
+            urlPattern: ({ url }) => /(^|\.)(dzcdn\.net|mzstatic\.com|scdn\.co)$/.test(url.hostname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'covers',

@@ -1,0 +1,101 @@
+{
+ "url": "https://api.deezer.com/search?q=daft%20punk&limit=3&index=3",
+ "status": 200,
+ "body": {
+  "data": [
+   {
+    "id": 136889434,
+    "readable": true,
+    "title": "I Feel It Coming",
+    "title_short": "I Feel It Coming",
+    "title_version": "",
+    "isrc": "USUG11601012",
+    "link": "https://www.deezer.com/track/136889434",
+    "duration": 269,
+    "rank": 941816,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 1,
+    "artist": {
+     "id": 4050205,
+     "name": "The Weeknd",
+     "link": "https://www.deezer.com/artist/4050205",
+     "picture": "https://api.deezer.com/artist/4050205/image",
+     "picture_big": "https://cdn-images.dzcdn.net/images/artist/581693b4724a7fcfa754455101e13a44/500x500-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "album": {
+     "id": 14652356,
+     "title": "Starboy",
+     "cover": "https://api.deezer.com/album/14652356/image",
+     "cover_big": "https://cdn-images.dzcdn.net/images/cover/134778e4c4f19ea71c82408300925a9a/500x500-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   },
+   {
+    "id": 67238735,
+    "readable": true,
+    "title": "Get Lucky (feat. Pharrell Williams and Nile Rodgers)",
+    "title_short": "Get Lucky",
+    "title_version": "(feat. Pharrell Williams and Nile Rodgers)",
+    "isrc": "USQX91300108",
+    "link": "https://www.deezer.com/track/67238735",
+    "duration": 367,
+    "rank": 877635,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 0,
+    "artist": {
+     "id": 27,
+     "name": "Daft Punk",
+     "link": "https://www.deezer.com/artist/27",
+     "picture": "https://api.deezer.com/artist/27/image",
+     "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "album": {
+     "id": 6575789,
+     "title": "Random Access Memories",
+     "cover": "https://api.deezer.com/album/6575789/image",
+     "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   },
+   {
+    "id": 66609426,
+    "readable": true,
+    "title": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+    "title_short": "Get Lucky",
+    "title_version": "(Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+    "isrc": "USQX91300809",
+    "link": "https://www.deezer.com/track/66609426",
+    "duration": 248,
+    "rank": 954234,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 0,
+    "artist": {
+     "id": 27,
+     "name": "Daft Punk",
+     "link": "https://www.deezer.com/artist/27",
+     "picture": "https://api.deezer.com/artist/27/image",
+     "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "album": {
+     "id": 6516139,
+     "title": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+     "cover": "https://api.deezer.com/album/6516139/image",
+     "cover_big": "https://cdn-images.dzcdn.net/images/cover/bc49adb87758e0c8c4e508a9c5cce85d/500x500-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   }
+  ],
+  "total": 300,
+  "prev": "https://api.deezer.com/search?q=daft%20punk&limit=3&index=0",
+  "next": "https://api.deezer.com/search?q=daft%20punk&limit=3&index=6"
+ }
+}

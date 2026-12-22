@@ -6,7 +6,7 @@ by a user and carries `user_id`.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Float, ForeignKey, Index, Text, UniqueConstraint
+from sqlalchemy import Float, ForeignKey, Index, Text, UniqueConstraint, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 LOCAL_USER_ID = "local"
@@ -26,17 +26,23 @@ class User(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     email: Mapped[str | None] = mapped_column(Text)
     display_name: Mapped[str | None] = mapped_column(Text)
+    # user | admin
+    role: Mapped[str] = mapped_column(Text, default="user", server_default="user")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class Track(Base):
     __tablename__ = "tracks"
     __table_args__ = (
+        Index("ix_tracks_source", "source", "source_id", unique=True),
         Index("ix_tracks_spotify_id", "spotify_id", unique=True),
         Index("ix_tracks_isrc", "isrc"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Catalogue the metadata came from. Rows from before there was a choice are from Spotify.
+    source: Mapped[str] = mapped_column(Text, default="spotify", server_default="spotify")
+    source_id: Mapped[str | None] = mapped_column(Text)
     spotify_id: Mapped[str | None] = mapped_column(Text)
     isrc: Mapped[str | None] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
@@ -45,10 +51,16 @@ class Track(Base):
     duration_ms: Mapped[int]
     cover_url: Mapped[str | None] = mapped_column(Text)
     youtube_id: Mapped[str | None] = mapped_column(Text)
+    # Where the audio comes from. `youtube_id` repeats the ID when that is YouTube.
+    audio_source: Mapped[str | None] = mapped_column(Text)
+    audio_source_id: Mapped[str | None] = mapped_column(Text)
     resolve_score: Mapped[float | None] = mapped_column(Float)
     # pending | ok | failed | manual
     resolve_state: Mapped[str] = mapped_column(Text, default="pending")
     resolve_error: Mapped[str | None] = mapped_column(Text)
+    resolve_error_source: Mapped[str | None] = mapped_column(Text)
+    # Whether a failure may go away by itself, as opposed to no source having the track.
+    resolve_retryable: Mapped[bool] = mapped_column(default=False, server_default=false())
     cached_path: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -71,6 +83,8 @@ class Playlist(Base):
     user_id: Mapped[str] = _user_fk()
     name: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str | None] = mapped_column(Text)
+    source_id: Mapped[str | None] = mapped_column(Text)
     spotify_id: Mapped[str | None] = mapped_column(Text)
     cover_url: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -127,3 +141,36 @@ class SpotifyToken(Base):
     access_token: Mapped[str] = mapped_column(Text)
     refresh_token: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[float]
+
+
+class Invite(Base):
+    """A code that lets one new user in."""
+
+    __tablename__ = "invites"
+
+    code: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The creator owns the row, `key` makes it answer to `user_id` like every owned table.
+    created_by: Mapped[str] = mapped_column(
+        "created_by",
+        Text,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        key="user_id",
+        nullable=False,
+        server_default=LOCAL_USER_ID,
+    )
+    # `used_at` is what marks a code as used, it stays when the user is deleted.
+    used_by: Mapped[str | None] = mapped_column(Text, ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    used_at: Mapped[datetime | None]
+
+
+class Download(Base):
+    """One finished download, for the statistics. Deliberately does not say which track."""
+
+    __tablename__ = "downloads"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = _user_fk()
+    source: Mapped[str] = mapped_column(Text)
+    size_bytes: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

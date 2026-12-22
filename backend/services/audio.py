@@ -1,33 +1,63 @@
 """Turns a track into a playable file: resolve, download, convert, cache, prefetch."""
 
+import asyncio
 import logging
 import os
 import re
 import shutil
-import subprocess
 import threading
 import time
 import uuid
-from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import aclosing
 from dataclasses import dataclass
 from pathlib import Path
 from weakref import WeakValueDictionary
 
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
-from backend.config import Config, get_config
+from backend.audio.base import AudioSource, ResolvedAudio
+from backend.audio.gate import check_file, probe
+from backend.audio.slots import DownloadJob, DownloadSlots
+from backend.audio.sources import SOURCES
+from backend.config import Config, get_config, split_names
 from backend.db import session_scope
-from backend.errors import AppError, DownloadFailed, ResolveFailed
-from backend.models import QueueItem, Track
+from backend.errors import AppError, DownloadFailed, ResolveFailed, Unavailable
+from backend.metadata import Catalog, TrackMeta, get_catalog, make_ref
+from backend.models import Download, QueueItem, Track, User
 from backend.services import resolver, youtube
-from backend.services.library import get_track, read_settings, upsert_tracks
-from backend.services.spotify import SpotifyClient, get_spotify
+from backend.services.health import LABELS, SourceHealth, get_health
+from backend.services.library import (
+    get_track,
+    read_network_settings,
+    read_settings,
+    upsert_tracks,
+)
 from backend.services.youtube import NetworkSettings
 
 log = logging.getLogger(__name__)
 
 FFMPEG_TIMEOUT = 900
-RESOLVED_STATES = ("ok", "manual")
+
+type JobKey = tuple[int, str]
+
+
+class SourceDegraded(Unavailable):
+    """The source is known to be down and was not asked."""
+
+
+@dataclass(frozen=True)
+class SourceOptions:
+    chain: tuple[str, ...]
+    network: NetworkSettings
+
+
+def source_options(db: Session, settings: dict[str, str]) -> SourceOptions:
+    network = read_network_settings(db)
+    return SourceOptions(
+        chain=tuple(split_names(settings["audio_chain"])),
+        network=NetworkSettings(network["cookies_path"], network["proxy"]),
+    )
 
 
 @dataclass(frozen=True)
@@ -80,35 +110,30 @@ def choose_format(user_agent: str, preference: str) -> AudioFormat:
     return OPUS
 
 
-def _convert(source: Path, target: Path, audio_format: AudioFormat) -> None:
-    probe = subprocess.run(
-        [
-            *("ffprobe", "-v", "error", "-select_streams", "a:0"),
-            *("-show_entries", "stream=codec_name", "-of", "csv=p=0", str(source)),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=60,
+async def _convert(source: Path, target: Path, audio_format: AudioFormat, codec: str) -> None:
+    encoder = ("copy",) if codec == audio_format.codec else audio_format.encoder
+    process = await asyncio.create_subprocess_exec(
+        *("ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(source)),
+        *("-map", "0:a:0", "-map_metadata", "-1", "-c:a", *encoder),
+        *(*audio_format.muxer, str(target)),
+        stderr=asyncio.subprocess.PIPE,
     )
-    same_codec = probe.stdout.strip() == audio_format.codec
-    codec = ("copy",) if same_codec else audio_format.encoder
-    result = subprocess.run(
-        [
-            *("ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(source)),
-            *("-map", "0:a:0", "-map_metadata", "-1", "-c:a", *codec),
-            *(*audio_format.muxer, str(target)),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=FFMPEG_TIMEOUT,
-    )
-    if result.returncode != 0 or not target.is_file() or target.stat().st_size == 0:
-        log.error("ffmpeg failed: %s", result.stderr[-500:])
+    try:
+        _, errors = await asyncio.wait_for(process.communicate(), FFMPEG_TIMEOUT)
+    except (asyncio.CancelledError, TimeoutError):
+        process.kill()
+        await process.wait()
+        raise
+    if process.returncode != 0 or not target.is_file() or target.stat().st_size == 0:
+        log.error("ffmpeg failed: %s", errors.decode(errors="replace")[-500:])
         raise DownloadFailed("Die Audiodatei konnte nicht umgewandelt werden.")
 
 
 class AudioCache:
-    """Finished files below `cache/{youtube_id}/`, bounded by size.
+    """Finished files, shared by all users and bounded by total size.
+
+    Keys have the form `{source}:{source_id}`. YouTube recordings live in a directory named by
+    their plain ID, so files from before there were other sources stay valid.
 
     The access time is set explicitly on every use, so eviction order does not depend on mount
     options. The modification time stays put because HTTP validators are derived from it.
@@ -122,13 +147,22 @@ class AudioCache:
         shutil.rmtree(self._work, ignore_errors=True)
         self._work.mkdir(parents=True)
 
+    def path_of(self, key: str, audio_format: AudioFormat) -> Path:
+        return self.root / key.removeprefix("youtube:") / audio_format.filename
+
+    def usage(self) -> tuple[int, int]:
+        """Number of files and their total size."""
+        with self._lock:
+            sizes = [file.stat().st_size for file in self.root.glob("[!.]*/audio.*")]
+        return len(sizes), sum(sizes)
+
     def new_workdir(self) -> Path:
         path = self._work / uuid.uuid4().hex
         path.mkdir()
         return path
 
-    def get(self, video_id: str, audio_format: AudioFormat) -> Path | None:
-        path = self.root / video_id / audio_format.filename
+    def get(self, key: str, audio_format: AudioFormat) -> Path | None:
+        path = self.path_of(key, audio_format)
         with self._lock:
             try:
                 os.utime(path, ns=(time.time_ns(), path.stat().st_mtime_ns))
@@ -136,8 +170,8 @@ class AudioCache:
                 return None
         return path
 
-    def put(self, video_id: str, audio_format: AudioFormat, file: Path) -> Path:
-        path = self.root / video_id / audio_format.filename
+    def put(self, key: str, audio_format: AudioFormat, file: Path) -> Path:
+        path = self.path_of(key, audio_format)
         with self._lock:
             path.parent.mkdir(exist_ok=True)
             file.replace(path)
@@ -167,239 +201,356 @@ class AudioCache:
 
 
 class AudioService:
-    def __init__(self, config: Config, spotify: SpotifyClient) -> None:
+    """Prepares tracks for playback. Lives on the event loop of the server."""
+
+    def __init__(self, config: Config, catalog: Catalog, health: SourceHealth) -> None:
         self.cache = AudioCache(config.cache_dir, config.cache_max_bytes)
-        self._spotify = spotify
-        self._workers = ThreadPoolExecutor(8, thread_name_prefix="audio")
-        self._prefetchers = ThreadPoolExecutor(2, thread_name_prefix="prefetch")
-        self._guard = threading.Lock()
-        self._jobs: dict[tuple[int, str], Future[Path]] = {}
-        self._locks: WeakValueDictionary[str, threading.Lock] = WeakValueDictionary()
-        self._prefetch_plan: dict[str, tuple[tuple[int, ...], str]] = {}
+        self.slots = DownloadSlots(config.max_concurrent_downloads)
+        self._catalog = catalog
+        self._health = health
+        self._jobs: dict[JobKey, tuple[DownloadJob, asyncio.Task[Path]]] = {}
+        self._playing: dict[str, JobKey] = {}
+        self._prefetch: dict[str, tuple[tuple, asyncio.Task[None]]] = {}
+        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def close(self) -> None:
-        self._prefetch_plan.clear()
-        self._prefetchers.shutdown(wait=False, cancel_futures=True)
-        self._workers.shutdown(wait=False, cancel_futures=True)
+        for _, task in (*self._prefetch.values(), *self._jobs.values()):
+            task.cancel()
 
-    def _lock_for(self, key: str) -> threading.Lock:
-        with self._guard:
-            lock = self._locks.get(key)
-            if lock is None:
-                lock = self._locks[key] = threading.Lock()
-            return lock
-
-    # --- Resolving --------------------------------------------------------------------------
+    # --- Matching by hand ---------------------------------------------------------------------
 
     def candidates(self, track_id: int, network: NetworkSettings) -> list[resolver.Candidate]:
-        track = self._with_isrc(track_id)
-        return resolver.find_candidates(track, network)
+        return resolver.find_candidates(self._load(track_id), network)
 
-    def _with_isrc(self, track_id: int) -> Track:
-        """Load a track. Album listings carry no ISRC, so fetch it when it is missing."""
+    async def override(self, track_id: int, video_id: str) -> Track:
+        youtube.check_video_id(video_id)
+
+        def store() -> Track:
+            with session_scope() as db:
+                track = get_track(db, track_id)
+                track.youtube_id = track.audio_source_id = video_id
+                track.audio_source = "youtube"
+                track.resolve_state = "manual"
+                track.resolve_score = None
+                track.resolve_error = track.resolve_error_source = None
+                track.resolve_retryable = False
+                track.cached_path = None
+            return track
+
+        track = await asyncio.to_thread(store)
+        for audio_format in FORMATS:
+            self._jobs.pop((track_id, audio_format), None)
+        self._stop_prefetching()
+        return track
+
+    # --- Playback -----------------------------------------------------------------------------
+
+    async def play(
+        self, user_id: str, track_id: int, audio_format: AudioFormat, options: SourceOptions
+    ) -> Path:
+        """Return the finished file, preparing it with priority when it is not cached."""
+        if path := await asyncio.to_thread(self._cached, track_id, audio_format):
+            self._listen(user_id, None)
+            return path
+        key = (track_id, audio_format.name)
+        job, task = self._start(key, user_id, audio_format, options)
+        self._listen(user_id, key)
+        # Shielded: others may wait for the same job, and a finished file is worth keeping.
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                raise Unavailable("Der Server wird gerade beendet.") from None
+            raise
+
+    def _listen(self, user_id: str, key: JobKey | None) -> None:
+        """Move a user's priority to what they play now. Skipped tracks lose theirs."""
+        previous = self._playing.pop(user_id, None)
+        if previous != key and previous in self._jobs:
+            self._jobs[previous][0].listeners.discard(user_id)
+        if key is not None:
+            self._playing[user_id] = key
+            self._jobs[key][0].listeners.add(user_id)
+        self.slots.wake()
+
+    def _start(
+        self, key: JobKey, user_id: str, audio_format: AudioFormat, options: SourceOptions
+    ) -> tuple[DownloadJob, asyncio.Task[Path]]:
+        """Start preparing a track, or join the job that already does."""
+        if key in self._jobs:
+            return self._jobs[key]
+        job = DownloadJob(lambda: self._prepare(key[0], user_id, audio_format, options))
+        task = asyncio.create_task(job.run(self.slots))
+        entry = self._jobs[key] = (job, task)
+
+        def forget(done: asyncio.Task[Path]) -> None:
+            if self._jobs.get(key) is entry:
+                del self._jobs[key]
+            if not done.cancelled():
+                # Marks the error as seen even if everyone who waited for it has left.
+                done.exception()
+
+        task.add_done_callback(forget)
+        return entry
+
+    def _load(self, track_id: int) -> Track:
+        """Load a track. Listings can lack the ISRC, so fetch it when it is missing."""
         with session_scope() as db:
             track = get_track(db, track_id)
-        if track.isrc or not track.spotify_id:
+        if track.isrc or not track.source_id or not self._catalog.provider(track.source).has_isrc:
             return track
         try:
-            details = self._spotify.track(track.spotify_id)
-            with session_scope() as db:
-                return upsert_tracks(db, [details])[0]
+            details = self._catalog.track(make_ref(track.source, track.source_id))
         except AppError as error:
             log.warning("No ISRC for track %s: %s", track_id, error.message)
             return track
+        with session_scope() as db:
+            return upsert_tracks(db, [details])[0]
 
-    def _resolve(self, track_id: int, network: NetworkSettings) -> str:
-        """Return the YouTube ID of a track. Known IDs are final until overridden."""
-        with self._lock_for(f"resolve:{track_id}"):
-            with session_scope() as db:
-                track = get_track(db, track_id)
-            if track.youtube_id:
-                return track.youtube_id
-            if track.resolve_state == "failed":
-                raise ResolveFailed(track.resolve_error or "Keine passende Version gefunden.")
-
-            match = resolver.best_match(self.candidates(track_id, network))
-            with session_scope() as db:
-                track = get_track(db, track_id)
-                if track.resolve_state == "manual" and track.youtube_id:
-                    return track.youtube_id
-                if match is None:
-                    message = "Auf YouTube wurde keine passende Version gefunden."
-                    track.resolve_state = "failed"
-                    track.resolve_error = message
-                else:
-                    track.youtube_id = match.video.id
-                    track.resolve_score = match.score
-                    track.resolve_state = "ok"
-                    track.resolve_error = None
-            if match is None:
-                raise ResolveFailed(message)
-            return match.video.id
-
-    def override(self, track_id: int, video_id: str) -> Track:
-        youtube.check_video_id(video_id)
+    def _cached(self, track_id: int, audio_format: AudioFormat) -> Path | None:
         with session_scope() as db:
             track = get_track(db, track_id)
-            track.youtube_id = video_id
-            track.resolve_state = "manual"
-            track.resolve_score = None
-            track.resolve_error = None
-            track.cached_path = None
-        with self._guard:
-            for audio_format in FORMATS:
-                self._jobs.pop((track_id, audio_format), None)
-            self._prefetch_plan.clear()
-        return track
+        if not track.audio_source:
+            return None
+        resolved = ResolvedAudio(track.audio_source, track.audio_source_id)
+        path = self.cache.get(resolved.key, audio_format)
+        if path and (track.resolve_error or track.cached_path != str(path)):
+            self._record_success(track_id, resolved, path)
+        return path
 
-    # --- Files ------------------------------------------------------------------------------
+    async def _prepare(
+        self, track_id: int, user_id: str, audio_format: AudioFormat, options: SourceOptions
+    ) -> Path:
+        """Walk through the audio chain until a source delivers."""
+        track = await asyncio.to_thread(self._load, track_id)
+        if track.resolve_state == "failed" and not track.resolve_retryable:
+            raise ResolveFailed(track.resolve_error or "Keine passende Version gefunden.")
+        meta = TrackMeta(
+            source=track.source,
+            source_id=track.source_id or "",
+            title=track.title,
+            artist=track.artist,
+            album=track.album,
+            duration_ms=track.duration_ms,
+            isrc=track.isrc,
+        )
+        stored = (
+            ResolvedAudio(track.audio_source, track.audio_source_id, score=track.resolve_score)
+            if track.audio_source
+            else None
+        )
+        # A version chosen by hand has a source but no score. It is final and skips the gate.
+        manual = stored is not None and stored.score is None
+        chain = [name for name in options.chain if not stored or name != stored.source]
+        if stored:
+            chain = [stored.source] if manual else [stored.source, *chain]
 
-    def request(
-        self, track_id: int, audio_format: AudioFormat, network: NetworkSettings
-    ) -> Future[Path]:
-        """Start preparing a track, or join the job that already does."""
-        key = (track_id, audio_format.name)
-        with self._guard:
-            job = self._jobs.get(key)
-            if job is None:
-                job = self._workers.submit(self._prepare, track_id, audio_format, network)
-                self._jobs[key] = job
-            else:
-                return job
-        job.add_done_callback(lambda done: self._forget(key, done))
-        return job
+        failures: list[tuple[str, AppError]] = []
+        for name in chain:
+            source = SOURCES[name](options.network, audio_format.selector)
+            known = stored if stored and stored.source == name else None
+            try:
+                resolved, path = await self._try_source(
+                    source, meta, known, manual, track_id, user_id, audio_format
+                )
+            except AppError as error:
+                log.info("Track %s: %s failed: %s", track_id, name, error.message)
+                failures.append((name, error))
+                if error.outage:
+                    self._health.record_failure(name, error.message)
+                continue
+            self._health.record_success(name)
+            await asyncio.to_thread(self._record_success, track_id, resolved, path)
+            return path
 
-    def _forget(self, key: tuple[int, str], job: Future[Path]) -> None:
-        with self._guard:
-            if self._jobs.get(key) is job:
-                del self._jobs[key]
+        name, error = failures[-1]
+        final = all(isinstance(failure, ResolveFailed) for _, failure in failures)
+        await asyncio.to_thread(self._record_failure, track_id, stored, name, error, not final)
+        raise error
 
-    def _prepare(self, track_id: int, audio_format: AudioFormat, network: NetworkSettings) -> Path:
-        video_id = None
+    async def _try_source(
+        self,
+        source: AudioSource,
+        meta: TrackMeta,
+        known: ResolvedAudio | None,
+        manual: bool,
+        track_id: int,
+        user_id: str,
+        audio_format: AudioFormat,
+    ) -> tuple[ResolvedAudio, Path]:
+        if self._health.is_degraded(source.name):
+            raise SourceDegraded(f"{LABELS[source.name]} ist gerade gestört.")
+        resolved = known or await source.resolve(meta)
         try:
-            video_id = self._resolve(track_id, network)
-            path = self._fetch(video_id, audio_format, network)
-        except AppError as error:
-            self._record_failure(track_id, video_id, error)
+            async with self._lock(f"{resolved.key}/{audio_format.name}"):
+                if path := await asyncio.to_thread(self.cache.get, resolved.key, audio_format):
+                    return resolved, path
+                path = await self._download(
+                    source, resolved, None if manual else meta, user_id, audio_format
+                )
+                return resolved, path
+        except AppError:
             raise
         except Exception as error:
             log.exception("Preparing track %s failed", track_id)
-            failure = DownloadFailed("Der Titel konnte nicht geladen werden.")
-            self._record_failure(track_id, video_id, failure)
-            raise failure from error
-        self._record_success(track_id, video_id, path)
+            raise DownloadFailed("Der Titel konnte nicht geladen werden.") from error
+
+    def _lock(self, key: str) -> asyncio.Lock:
+        """Different tracks can share a recording, which is then loaded only once."""
+        lock = self._locks.get(key)
+        if lock is None:
+            lock = self._locks[key] = asyncio.Lock()
+        return lock
+
+    async def _download(
+        self,
+        source: AudioSource,
+        resolved: ResolvedAudio,
+        meta: TrackMeta | None,
+        user_id: str,
+        audio_format: AudioFormat,
+    ) -> Path:
+        workdir = self.cache.new_workdir()
+        try:
+            original = workdir / "original"
+            with original.open("wb") as file:
+                async with aclosing(source.stream(resolved)) as chunks:
+                    async for chunk in chunks:
+                        await asyncio.to_thread(file.write, chunk)
+            info = await probe(original)
+            if meta:
+                check_file(meta, source.name, info)
+            converted = workdir / audio_format.filename
+            await _convert(original, converted, audio_format, info.codec)
+            size = converted.stat().st_size
+            path = await asyncio.to_thread(self.cache.put, resolved.key, audio_format, converted)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+        def count() -> None:
+            with session_scope() as db:
+                # The user can have been deleted while this was running.
+                if db.get(User, user_id):
+                    db.add(Download(user_id=user_id, source=source.name, size_bytes=size))
+
+        await asyncio.to_thread(count)
         return path
 
-    def _fetch(self, video_id: str, audio_format: AudioFormat, network: NetworkSettings) -> Path:
-        with self._lock_for(f"download:{video_id}:{audio_format.name}"):
-            if cached := self.cache.get(video_id, audio_format):
-                return cached
-            workdir = self.cache.new_workdir()
-            try:
-                source = youtube.download_audio(
-                    video_id, audio_format.selector, workdir / "download", network
-                )
-                converted = workdir / audio_format.filename
-                _convert(source, converted, audio_format)
-                return self.cache.put(video_id, audio_format, converted)
-            finally:
-                shutil.rmtree(workdir, ignore_errors=True)
+    # --- Results ------------------------------------------------------------------------------
 
     @staticmethod
-    def _record_failure(track_id: int, video_id: str | None, error: AppError) -> None:
-        """Keep the message for the UI.
-
-        Only a failed download marks the track as failed. A search that could not run at all
-        leaves it pending, so the next attempt starts over. The YouTube ID is kept either way.
-        """
-        with session_scope() as db:
-            query = update(Track).where(Track.id == track_id)
-            if video_id is None:
-                db.execute(query.values(resolve_error=error.message))
-            else:
-                state = "failed" if isinstance(error, DownloadFailed) else Track.resolve_state
-                db.execute(
-                    query.where(Track.youtube_id == video_id).values(
-                        resolve_state=state, resolve_error=error.message
-                    )
-                )
-
-    @staticmethod
-    def _record_success(track_id: int, video_id: str, path: Path) -> None:
+    def _record_failure(
+        track_id: int, stored: ResolvedAudio | None, name: str, error: AppError, retryable: bool
+    ) -> None:
+        """Keep the reason for the UI, unless another version was chosen in the meantime."""
         with session_scope() as db:
             track = get_track(db, track_id)
-            if track.youtube_id != video_id:
+            if track.audio_source_id != (stored.source_id if stored else None):
                 return
-            if track.resolve_state not in RESOLVED_STATES:
-                # Overrides are the only resolved tracks without a score.
-                track.resolve_state = "ok" if track.resolve_score is not None else "manual"
-            if track.resolve_error is not None:
-                track.resolve_error = None
-            if track.cached_path != str(path):
-                track.cached_path = str(path)
+            track.resolve_state = "failed"
+            track.resolve_error = error.message
+            track.resolve_error_source = name
+            track.resolve_retryable = retryable
 
-    # --- Prefetch ---------------------------------------------------------------------------
+    @staticmethod
+    def _record_success(track_id: int, resolved: ResolvedAudio, path: Path) -> None:
+        with session_scope() as db:
+            track = get_track(db, track_id)
+            same = (track.audio_source, track.audio_source_id) == (
+                resolved.source,
+                resolved.source_id,
+            )
+            chosen_by_hand = track.audio_source is not None and track.resolve_score is None
+            if chosen_by_hand and not same:
+                return
+            if not same:
+                track.audio_source = resolved.source
+                track.audio_source_id = resolved.source_id
+                track.youtube_id = resolved.source_id if resolved.source == "youtube" else None
+                track.resolve_score = resolved.score
+            track.resolve_state = "manual" if track.resolve_score is None else "ok"
+            track.resolve_error = track.resolve_error_source = None
+            track.resolve_retryable = False
+            track.cached_path = str(path)
 
-    def prefetch_after(self, user_id: str, track_id: int, position: int, user_agent: str) -> None:
+    # --- Prefetch -----------------------------------------------------------------------------
+
+    def _stop_prefetching(self) -> None:
+        for _, task in self._prefetch.values():
+            task.cancel()
+        self._prefetch.clear()
+
+    async def prefetch_after(
+        self, user_id: str, track_id: int, position: int, user_agent: str
+    ) -> None:
         """Prepare the tracks that follow the playing one in the user's queue.
 
         `position` is a hint that disambiguates tracks queued more than once.
         """
-        with session_scope() as db:
-            settings = read_settings(db, user_id)
-            count = int(settings["prefetch_count"])
-            query = (
-                select(QueueItem.track_id)
-                .where(QueueItem.user_id == user_id)
-                .order_by(QueueItem.position)
-            )
-            queue = list(db.scalars(query))
+
+        def read() -> tuple[dict[str, str], SourceOptions, list[int]]:
+            with session_scope() as db:
+                settings = read_settings(db, user_id)
+                query = (
+                    select(QueueItem.track_id)
+                    .where(QueueItem.user_id == user_id)
+                    .order_by(QueueItem.position)
+                )
+                return settings, source_options(db, settings), list(db.scalars(query))
+
+        settings, options, queue = await asyncio.to_thread(read)
         if not 0 <= position < len(queue) or queue[position] != track_id:
             if track_id not in queue:
                 return
             position = queue.index(track_id)
+        count = int(settings["prefetch_count"])
         upcoming = tuple(queue[position + 1 : position + 1 + count])
         audio_format = choose_format(user_agent, settings["audio_format"])
         plan = (upcoming, audio_format.name)
-        with self._guard:
-            if self._prefetch_plan.get(user_id) == plan:
+        if user_id in self._prefetch:
+            known, running = self._prefetch[user_id]
+            if known == plan:
                 return
-            self._prefetch_plan[user_id] = plan
-        if upcoming:
-            network = NetworkSettings(settings["cookies_path"], settings["proxy"])
-            self._prefetchers.submit(self._run_prefetch, user_id, plan, audio_format, network)
+            running.cancel()
+        task = asyncio.create_task(self._run_prefetch(user_id, upcoming, audio_format, options))
+        self._prefetch[user_id] = (plan, task)
 
-    def _run_prefetch(
+    async def _run_prefetch(
         self,
         user_id: str,
-        plan: tuple[tuple[int, ...], str],
+        upcoming: tuple[int, ...],
         audio_format: AudioFormat,
-        network: NetworkSettings,
+        options: SourceOptions,
     ) -> None:
-        for track_id in plan[0]:
-            if self._prefetch_plan.get(user_id) is not plan:
-                return
+        for track_id in upcoming:
+            if await asyncio.to_thread(self._cached, track_id, audio_format):
+                continue
+            key = (track_id, audio_format.name)
+            owned = key not in self._jobs
+            job, task = self._start(key, user_id, audio_format, options)
             try:
-                self.request(track_id, audio_format, network).result()
+                await asyncio.shield(task)
             except AppError as error:
-                log.info("Prefetch of track %s skipped: %s", track_id, error)
+                log.info("Prefetch of track %s skipped: %s", track_id, error.message)
+            except asyncio.CancelledError:
+                # The plan changed. Drop work that has not begun and that nobody waits for.
+                if owned and not job.running and not job.urgent:
+                    task.cancel()
+                raise
 
 
 _service: AudioService | None = None
-_service_lock = threading.Lock()
 
 
 def get_audio() -> AudioService:
     global _service
-    with _service_lock:
-        if _service is None:
-            _service = AudioService(get_config(), get_spotify())
-        return _service
+    if _service is None:
+        _service = AudioService(get_config(), get_catalog(), get_health())
+    return _service
 
 
 def close_audio() -> None:
     global _service
-    with _service_lock:
-        if _service is not None:
-            _service.close()
-            _service = None
+    if _service is not None:
+        _service.close()
+        _service = None

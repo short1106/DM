@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { formatTime } from '../lib/format';
+import { useDegradedSources } from '../lib/queries';
 import type { Track } from '../lib/types';
 import { useCurrentTrack, usePlayer } from '../player/store';
 import { Cover } from './Cover';
@@ -170,7 +171,9 @@ function VolumeControl() {
 
 function ErrorNotice({ track }: { track: Track }) {
   const error = usePlayer((s) => s.error);
-  if (!error) return null;
+  const degraded = useDegradedSources();
+  // The banner already explains failures of a source that is down for everyone.
+  if (!error || degraded.some((source) => source.name === track.resolve_error_source)) return null;
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 text-sm">
       <p className="min-w-0 flex-1 basis-60 text-alert">{error}</p>

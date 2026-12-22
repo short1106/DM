@@ -1,0 +1,15 @@
+{
+ "url": "https://api.deezer.com/artist/27",
+ "status": 200,
+ "body": {
+  "id": 27,
+  "name": "Daft Punk",
+  "link": "https://www.deezer.com/artist/27",
+  "picture": "https://api.deezer.com/artist/27/image",
+  "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+  "nb_album": 38,
+  "nb_fan": 5262687,
+  "radio": true,
+  "type": "artist"
+ }
+}

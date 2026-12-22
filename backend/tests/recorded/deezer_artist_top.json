@@ -1,0 +1,154 @@
+{
+ "url": "https://api.deezer.com/artist/27/top?limit=3",
+ "status": 200,
+ "body": {
+  "data": [
+   {
+    "id": 67238732,
+    "readable": true,
+    "title": "Instant Crush (feat. Julian Casablancas)",
+    "title_short": "Instant Crush",
+    "title_version": "(feat. Julian Casablancas)",
+    "link": "https://www.deezer.com/track/67238732",
+    "duration": 337,
+    "rank": 972797,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 0,
+    "contributors": [
+     {
+      "id": 27,
+      "name": "Daft Punk",
+      "link": "https://www.deezer.com/artist/27",
+      "picture": "https://api.deezer.com/artist/27/image",
+      "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+      "radio": true,
+      "type": "artist",
+      "role": "Main"
+     },
+     {
+      "id": 295821,
+      "name": "Julian Casablancas",
+      "link": "https://www.deezer.com/artist/295821",
+      "picture": "https://api.deezer.com/artist/295821/image",
+      "picture_big": "https://cdn-images.dzcdn.net/images/artist/74e78538aefe2a6a49a851e569fc9f19/500x500-000000-80-0-0.jpg",
+      "radio": true,
+      "type": "artist",
+      "role": "Main"
+     }
+    ],
+    "artist": {
+     "id": 27,
+     "name": "Daft Punk",
+     "type": "artist"
+    },
+    "album": {
+     "id": 6575789,
+     "title": "Random Access Memories",
+     "cover": "https://api.deezer.com/album/6575789/image",
+     "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   },
+   {
+    "id": 3135553,
+    "readable": true,
+    "title": "One More Time",
+    "title_short": "One More Time",
+    "title_version": "",
+    "link": "https://www.deezer.com/track/3135553",
+    "duration": 320,
+    "rank": 934309,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 0,
+    "contributors": [
+     {
+      "id": 27,
+      "name": "Daft Punk",
+      "link": "https://www.deezer.com/artist/27",
+      "picture": "https://api.deezer.com/artist/27/image",
+      "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+      "radio": true,
+      "type": "artist",
+      "role": "Main"
+     }
+    ],
+    "artist": {
+     "id": 27,
+     "name": "Daft Punk",
+     "type": "artist"
+    },
+    "album": {
+     "id": 302127,
+     "title": "Discovery",
+     "cover": "https://api.deezer.com/album/302127/image",
+     "cover_big": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/500x500-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   },
+   {
+    "id": 66609426,
+    "readable": true,
+    "title": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+    "title_short": "Get Lucky",
+    "title_version": "(Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+    "link": "https://www.deezer.com/track/66609426",
+    "duration": 248,
+    "rank": 954234,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 0,
+    "contributors": [
+     {
+      "id": 27,
+      "name": "Daft Punk",
+      "link": "https://www.deezer.com/artist/27",
+      "picture": "https://api.deezer.com/artist/27/image",
+      "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+      "radio": true,
+      "type": "artist",
+      "role": "Main"
+     },
+     {
+      "id": 103,
+      "name": "Pharrell Williams",
+      "link": "https://www.deezer.com/artist/103",
+      "picture": "https://api.deezer.com/artist/103/image",
+      "picture_big": "https://cdn-images.dzcdn.net/images/artist/1267b8781c5bff065a20dca4a3c9fda7/500x500-000000-80-0-0.jpg",
+      "radio": true,
+      "type": "artist",
+      "role": "Main"
+     },
+     {
+      "id": 7207,
+      "name": "Nile Rodgers",
+      "link": "https://www.deezer.com/artist/7207",
+      "picture": "https://api.deezer.com/artist/7207/image",
+      "picture_big": "https://cdn-images.dzcdn.net/images/artist/64f826f318c84ce50ff538c01f62f1ff/500x500-000000-80-0-0.jpg",
+      "radio": true,
+      "type": "artist",
+      "role": "Main"
+     }
+    ],
+    "artist": {
+     "id": 27,
+     "name": "Daft Punk",
+     "type": "artist"
+    },
+    "album": {
+     "id": 6516139,
+     "title": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+     "cover": "https://api.deezer.com/album/6516139/image",
+     "cover_big": "https://cdn-images.dzcdn.net/images/cover/bc49adb87758e0c8c4e508a9c5cce85d/500x500-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   }
+  ],
+  "total": 100,
+  "next": "https://api.deezer.com/artist/27/top?limit=3&index=3"
+ }
+}

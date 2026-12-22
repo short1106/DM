@@ -1,0 +1,8 @@
+{
+ "url": "https://itunes.apple.com/lookup?id=999999999999&country=DE",
+ "status": 200,
+ "body": {
+  "resultCount": 0,
+  "results": []
+ }
+}

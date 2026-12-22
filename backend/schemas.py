@@ -14,6 +14,8 @@ class Row(BaseModel):
 
 class TrackOut(Row):
     id: int
+    source: str
+    source_id: str | None
     spotify_id: str | None
     isrc: str | None
     title: str
@@ -22,12 +24,17 @@ class TrackOut(Row):
     duration_ms: int
     cover_url: str | None
     youtube_id: str | None
+    audio_source: str | None
+    audio_source_id: str | None
     resolve_score: float | None
     resolve_state: Literal["pending", "ok", "failed", "manual"]
     resolve_error: str | None
+    resolve_error_source: str | None
 
 
 class AlbumOut(BaseModel):
+    """IDs of albums, artists and remote playlists name their source: `deezer:302127`."""
+
     id: str
     name: str
     artist: str
@@ -43,7 +50,7 @@ class ArtistOut(BaseModel):
     image_url: str | None
 
 
-class SpotifyPlaylistOut(BaseModel):
+class RemotePlaylistOut(BaseModel):
     id: str
     name: str
     owner: str
@@ -56,7 +63,7 @@ class SearchOut(BaseModel):
     tracks: list[TrackOut] = []
     albums: list[AlbumOut] = []
     artists: list[ArtistOut] = []
-    playlists: list[SpotifyPlaylistOut] = []
+    playlists: list[RemotePlaylistOut] = []
 
 
 class AlbumDetail(AlbumOut):
@@ -72,6 +79,8 @@ class PlaylistOut(Row):
     id: int
     name: str
     description: str
+    source: str | None
+    source_id: str | None
     spotify_id: str | None
     cover_url: str | None
     created_at: datetime
@@ -136,6 +145,7 @@ class SettingsOut(BaseModel):
     proxy: str
     prefetch_count: int
     audio_format: Literal["auto", "opus", "aac"]
+    audio_chain: str
 
 
 class SettingsUpdate(BaseModel):
@@ -143,13 +153,17 @@ class SettingsUpdate(BaseModel):
     proxy: str | None = None
     prefetch_count: int | None = None
     audio_format: str | None = None
+    audio_chain: str | None = None
 
 
 class MeOut(BaseModel):
     id: str
     email: str | None
     display_name: str | None
+    role: Literal["user", "admin"]
     auth_provider: Literal["local", "supabase"]
+    # Whether the server has Spotify credentials, linking an account needs them.
+    spotify_available: bool
     spotify_connected: bool
 
 
@@ -160,3 +174,43 @@ class FavoritesOut(BaseModel):
 
 class LoginOut(BaseModel):
     authorize_url: str
+
+
+class RegisterIn(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class SourceOut(Row):
+    name: str
+    label: str
+    status: Literal["ok", "degraded"]
+    last_error: str | None
+    retry_in: int
+
+
+class InviteOut(Row):
+    code: str
+    created_by: str
+    used_by: str | None
+    created_at: datetime
+    used_at: datetime | None
+
+
+class UserOut(Row):
+    id: str
+    email: str | None
+    display_name: str | None
+    role: Literal["user", "admin"]
+    created_at: datetime
+
+
+class StatsOut(BaseModel):
+    users: int
+    cache_bytes: int
+    cache_max_bytes: int
+    cache_files: int
+    downloads_total: int
+    downloads_today: int
+    downloads_active: int
+    download_slots: int
+    sources: list[SourceOut]

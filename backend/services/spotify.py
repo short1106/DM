@@ -35,7 +35,6 @@ EXPIRY_MARGIN = 60
 LOGIN_TTL = 600
 
 _ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
-_PLAYLIST_REFERENCE = re.compile(r"(?:playlist[/:])?([A-Za-z0-9]{22})(?:\?.*)?$")
 
 
 @dataclass(frozen=True)
@@ -43,14 +42,6 @@ class PendingLogin:
     user_id: str
     verifier: str
     created_at: float
-
-
-def parse_playlist_id(reference: str) -> str:
-    """Accept a bare ID, a `spotify:playlist:` URI or an open.spotify.com link."""
-    match = _PLAYLIST_REFERENCE.search(reference.strip())
-    if not match:
-        raise Invalid("Das ist keine gültige Spotify-Playlist-ID.")
-    return match.group(1)
 
 
 class SpotifyClient:
@@ -79,7 +70,9 @@ class SpotifyClient:
                 response = self._http.request(method, url, **kwargs)
             except httpx.TransportError as error:
                 if last_attempt:
-                    raise UpstreamError("Spotify ist gerade nicht erreichbar.") from error
+                    raise UpstreamError(
+                        "Spotify ist gerade nicht erreichbar.", outage=True
+                    ) from error
                 self._sleep(backoff)
                 continue
 
@@ -94,7 +87,7 @@ class SpotifyClient:
                 self._sleep(backoff)
             else:
                 return response
-        raise UpstreamError("Spotify ist gerade nicht erreichbar.")
+        raise UpstreamError("Spotify ist gerade nicht erreichbar.", outage=True)
 
     @staticmethod
     def _rate_limited(seconds: float) -> Unavailable:
@@ -102,6 +95,7 @@ class SpotifyClient:
         return Unavailable(
             f"Spotify hat das Anfragelimit erreicht. Neuer Versuch in {wait} Sekunden möglich.",
             retry_after=wait,
+            outage=True,
         )
 
     def _get(self, path: str, user_id: str | None = None, **params: Any) -> dict[str, Any]:

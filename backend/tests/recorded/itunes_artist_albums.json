@@ -1,0 +1,79 @@
+{
+ "url": "https://itunes.apple.com/lookup?id=5468295&country=DE&entity=album&limit=3",
+ "status": 200,
+ "body": {
+  "resultCount": 4,
+  "results": [
+   {
+    "wrapperType": "artist",
+    "artistType": "Artist",
+    "artistName": "Daft Punk",
+    "artistLinkUrl": "https://music.apple.com/de/artist/daft-punk/5468295?uo=4",
+    "artistId": 5468295,
+    "amgArtistId": 168791,
+    "primaryGenreName": "Dance",
+    "primaryGenreId": 17
+   },
+   {
+    "wrapperType": "collection",
+    "collectionType": "Album",
+    "artistId": 5468295,
+    "collectionId": 617154241,
+    "amgArtistId": 168791,
+    "artistName": "Daft Punk",
+    "collectionName": "Random Access Memories",
+    "collectionCensoredName": "Random Access Memories",
+    "artworkUrl60": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/60x60bb.jpg",
+    "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/100x100bb.jpg",
+    "collectionPrice": 3.99,
+    "collectionExplicitness": "notExplicit",
+    "trackCount": 14,
+    "copyright": "℗ 2013 Daft Life Limited under exclusive license to Columbia Records, a Division of Sony Music Entertainment",
+    "country": "DEU",
+    "currency": "EUR",
+    "releaseDate": "2013-05-17T07:00:00Z",
+    "primaryGenreName": "Pop"
+   },
+   {
+    "wrapperType": "collection",
+    "collectionType": "Album",
+    "artistId": 5468295,
+    "collectionId": 636967993,
+    "amgArtistId": 168791,
+    "artistName": "Daft Punk",
+    "collectionName": "Get Lucky (feat. Pharrell Williams) [Radio Edit] - Single",
+    "collectionCensoredName": "Get Lucky (feat. Pharrell Williams) [Radio Edit] - Single",
+    "artworkUrl60": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/1c/da/5a/1cda5a7d-90ad-8643-efb2-7641afb13418/886443973442.jpg/60x60bb.jpg",
+    "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/1c/da/5a/1cda5a7d-90ad-8643-efb2-7641afb13418/886443973442.jpg/100x100bb.jpg",
+    "collectionPrice": 1.29,
+    "collectionExplicitness": "notExplicit",
+    "trackCount": 1,
+    "copyright": "℗ 2013 Daft Life Limited under exclusive license to Columbia Records, a Division of Sony Music Entertainment",
+    "country": "DEU",
+    "currency": "EUR",
+    "releaseDate": "2013-04-19T07:00:00Z",
+    "primaryGenreName": "Pop"
+   },
+   {
+    "wrapperType": "collection",
+    "collectionType": "Album",
+    "artistId": 5468295,
+    "collectionId": 664332737,
+    "amgArtistId": 168791,
+    "artistName": "Daft Punk",
+    "collectionName": "Get Lucky (feat. Pharrell Williams & Nile Rodgers) [Daft Punk Remix]",
+    "collectionCensoredName": "Get Lucky (feat. Pharrell Williams & Nile Rodgers) [Daft Punk Remix]",
+    "artworkUrl60": "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ba/58/0c/ba580cb1-a7e2-4771-e1a9-244f32ba15a4/886444079006.jpg/60x60bb.jpg",
+    "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ba/58/0c/ba580cb1-a7e2-4771-e1a9-244f32ba15a4/886444079006.jpg/100x100bb.jpg",
+    "collectionPrice": 1.29,
+    "collectionExplicitness": "notExplicit",
+    "trackCount": 1,
+    "copyright": "℗ 2013 Daft Life Limited under exclusive license to Columbia Records, a Division of Sony Music Entertainment",
+    "country": "DEU",
+    "currency": "EUR",
+    "releaseDate": "2013-07-03T07:00:00Z",
+    "primaryGenreName": "Pop"
+   }
+  ]
+ }
+}

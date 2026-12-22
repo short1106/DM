@@ -14,7 +14,7 @@ const TABS: { type: SearchType; label: string }[] = [
   { type: 'album', label: 'Alben' },
   { type: 'artist', label: 'Interpreten' },
 ];
-const TYPING_PAUSE = 300;
+const TYPING_PAUSE = 400;
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();

@@ -1,4 +1,4 @@
-"""Current user, settings, Spotify account link and health."""
+"""Current user, registration, settings, source status, Spotify account link and health."""
 
 from typing import Annotated
 from urllib.parse import urlencode
@@ -7,14 +7,28 @@ from fastapi import APIRouter, Cookie, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from backend.auth import CurrentUser
+from backend.auth import REGISTER_PATH, CurrentUser, User
 from backend.config import get_config
-from backend.deps import Db, Spotify
-from backend.errors import AppError, Invalid
-from backend.models import User
-from backend.schemas import LoginOut, MeOut, SettingsOut, SettingsUpdate
-from backend.services.library import read_settings, validate_settings, write_setting
-from backend.services.spotify import LOGIN_TTL
+from backend.deps import Db, Health, Spotify
+from backend.errors import AppError, Forbidden, Invalid
+from backend.models import User as UserRow
+from backend.schemas import (
+    LoginOut,
+    MeOut,
+    RegisterIn,
+    SettingsOut,
+    SettingsUpdate,
+    SourceOut,
+)
+from backend.services.accounts import register
+from backend.services.library import (
+    AUDIO_SOURCES,
+    NETWORK_KEYS,
+    read_settings,
+    validate_settings,
+    write_setting,
+)
+from backend.services.spotify import LOGIN_TTL, SpotifyClient
 
 router = APIRouter(prefix="/api")
 
@@ -24,19 +38,40 @@ CALLBACK_PATH = "/api/auth/spotify/callback"
 
 @router.get("/health", tags=["system"])
 def health(db: Db) -> dict[str, str]:
-    db.execute(select(User.id).limit(1))
+    db.execute(select(UserRow.id).limit(1))
     return {"status": "ok"}
 
 
-@router.get("/me", tags=["account"])
-def read_me(user: CurrentUser, spotify: Spotify) -> MeOut:
+def _me(user: User, spotify: SpotifyClient) -> MeOut:
+    config = get_config()
     return MeOut(
         id=user.id,
         email=user.email,
         display_name=user.display_name,
-        auth_provider=get_config().auth_provider,
+        role=user.role,
+        auth_provider=config.auth_provider,
+        spotify_available=bool(config.spotify_client_id),
         spotify_connected=spotify.is_connected(user.id),
     )
+
+
+@router.get("/me", tags=["account"])
+def read_me(user: CurrentUser, spotify: Spotify) -> MeOut:
+    return _me(user, spotify)
+
+
+@router.post(REGISTER_PATH.removeprefix("/api"), status_code=201, tags=["account"])
+def register_account(body: RegisterIn, user: CurrentUser, spotify: Spotify) -> MeOut:
+    """Turn a signed-in identity into an account by using up an invite.
+
+    Existing accounts, including the local user, are returned as they are.
+    """
+    return _me(register(user, body.code), spotify)
+
+
+@router.get("/sources", tags=["system"])
+def read_sources(user: CurrentUser, health: Health) -> list[SourceOut]:
+    return health.snapshot()
 
 
 @router.get("/settings", tags=["account"])
@@ -45,12 +80,19 @@ def get_settings(user: CurrentUser, db: Db) -> SettingsOut:
 
 
 @router.put("/settings", tags=["account"])
-def put_settings(body: SettingsUpdate, user: CurrentUser, db: Db) -> SettingsOut:
+def put_settings(body: SettingsUpdate, user: CurrentUser, db: Db, health: Health) -> SettingsOut:
     """Update the given settings, others stay as they are. Empty text clears a setting."""
     values = {key: str(value).strip() for key, value in body.model_dump(exclude_none=True).items()}
+    network_changes = [key for key in NETWORK_KEYS if values.get(key)]
+    if network_changes and not user.is_admin:
+        raise Forbidden("Cookie-Datei und Proxy stellt der Administrator ein.")
     validate_settings(values)
     for key, value in values.items():
         write_setting(db, user.id, key, value)
+    if network_changes:
+        # New cookies or another proxy deserve a fresh start.
+        for source in AUDIO_SOURCES:
+            health.reset(source)
     return SettingsOut.model_validate(read_settings(db, user.id))
 
 

@@ -1,0 +1,49 @@
+{
+ "url": "https://api.deezer.com/artist/27/albums?limit=3",
+ "status": 200,
+ "body": {
+  "data": [
+   {
+    "id": 494309801,
+    "title": "Random Access Memories (Drumless Edition)",
+    "link": "https://www.deezer.com/album/494309801",
+    "cover": "https://api.deezer.com/album/494309801/image",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/bb8b5f188ae380ac3a7c876b70556357/500x500-000000-80-0-0.jpg",
+    "genre_id": 106,
+    "fans": 15490,
+    "release_date": "2023-11-17",
+    "record_type": "album",
+    "explicit_lyrics": false,
+    "type": "album"
+   },
+   {
+    "id": 294609352,
+    "title": "Homework (25th Anniversary Edition)",
+    "link": "https://www.deezer.com/album/294609352",
+    "cover": "https://api.deezer.com/album/294609352/image",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/117dcf85bdf0851347403796521d1e9d/500x500-000000-80-0-0.jpg",
+    "genre_id": 113,
+    "fans": 18467,
+    "release_date": "1997-01-20",
+    "record_type": "album",
+    "explicit_lyrics": false,
+    "type": "album"
+   },
+   {
+    "id": 6575789,
+    "title": "Random Access Memories",
+    "link": "https://www.deezer.com/album/6575789",
+    "cover": "https://api.deezer.com/album/6575789/image",
+    "cover_big": "https://cdn-images.dzcdn.net/images/cover/311bba0fc112d15f72c8b5a65f0456c1/500x500-000000-80-0-0.jpg",
+    "genre_id": 113,
+    "fans": 892390,
+    "release_date": "2013-05-17",
+    "record_type": "album",
+    "explicit_lyrics": false,
+    "type": "album"
+   }
+  ],
+  "total": 38,
+  "next": "https://api.deezer.com/artist/27/albums?limit=3&index=3"
+ }
+}

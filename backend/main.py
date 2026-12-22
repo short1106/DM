@@ -9,11 +9,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from backend.auth import get_auth_provider
-from backend.auth.base import load_or_create_user
 from backend.db import run_migrations
 from backend.errors import AppError
-from backend.models import LOCAL_USER_ID
-from backend.routers import account, catalog, playback, playlists
+from backend.routers import account, admin, catalog, playback, playlists
+from backend.services.accounts import ensure_local_user
 from backend.services.audio import close_audio, get_audio
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -24,7 +23,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     run_migrations()
-    load_or_create_user(LOCAL_USER_ID, None, "Lokal")
+    ensure_local_user()
     # Fail at startup instead of on the first request when something is misconfigured.
     get_auth_provider()
     get_audio()
@@ -40,14 +39,19 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
-for module in (account, catalog, playlists, playback):
+for module in (account, admin, catalog, playlists, playback):
     app.include_router(module.router)
 
 
 @app.exception_handler(AppError)
 def handle_app_error(_: Request, error: AppError) -> JSONResponse:
     headers = {"Retry-After": str(error.retry_after)} if error.retry_after else None
-    return JSONResponse({"detail": error.message}, error.status_code, headers)
+    body = {"detail": error.message}
+    if error.code:
+        body["code"] = error.code
+    if error.retry_after:
+        body["retry_after"] = error.retry_after
+    return JSONResponse(body, error.status_code, headers)
 
 
 @app.exception_handler(RequestValidationError)

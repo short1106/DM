@@ -1,11 +1,11 @@
-"""Matching of Spotify tracks to YouTube videos."""
+"""Matching of catalogue tracks to YouTube videos and SoundCloud uploads."""
 
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import Protocol
 
-from backend.models import Track
-from backend.services.youtube import NetworkSettings, Video, search_videos
+from backend.services.youtube import NetworkSettings, Video, search_sounds, search_videos
 
 ACCEPT_SCORE = 55
 CANDIDATE_COUNT = 5
@@ -14,6 +14,15 @@ _FEATURING = re.compile(r"[(\[]\s*(?:feat|ft|featuring|with)\b.*?[)\]]", re.IGNO
 _VARIANT = re.compile(
     r"\b(live|cover|remix|karaoke|instrumental|nightcore|sped up|slowed|8d|tribute|reaction)\b"
 )
+
+
+class Searchable(Protocol):
+    """The part of a track that matching needs. Fits database rows and `TrackMeta`."""
+
+    title: str
+    artist: str
+    duration_ms: int
+    isrc: str | None
 
 
 @dataclass(frozen=True)
@@ -38,7 +47,7 @@ def normalize(text: str) -> str:
     return " ".join(re.sub(r"[^\w]+|_", " ", plain).split())
 
 
-def _channel_matches_artist(channel: str, artist: str) -> bool:
+def channel_matches_artist(channel: str, artist: str) -> bool:
     channel_words = f" {normalize(channel)} "
     channel_compact = channel_words.replace(" ", "")
     for name in (artist, *artist.split(", ")):
@@ -54,7 +63,7 @@ def _channel_matches_artist(channel: str, artist: str) -> bool:
     return False
 
 
-def score_video(track: Track, video: Video) -> float | None:
+def score_video(track: Searchable, video: Video) -> float | None:
     if not video.duration_s:
         return None
     deviation = abs(video.duration_s - track.duration_ms / 1000)
@@ -67,7 +76,7 @@ def score_video(track: Track, video: Video) -> float | None:
     elif deviation <= 5:
         score += 20
 
-    if _channel_matches_artist(video.channel, track.artist):
+    if channel_matches_artist(video.channel, track.artist):
         score += 30
 
     wanted = set(normalize(_FEATURING.sub("", track.title)).split())
@@ -84,7 +93,7 @@ def score_video(track: Track, video: Video) -> float | None:
     return round(score, 1)
 
 
-def find_candidates(track: Track, network: NetworkSettings) -> list[Candidate]:
+def find_candidates(track: Searchable, network: NetworkSettings) -> list[Candidate]:
     """Search YouTube and return candidates, best first."""
     by_isrc = search_videos(f'"{track.isrc}"', CANDIDATE_COUNT, network) if track.isrc else []
     by_name = search_videos(f"{track.artist} - {track.title}", CANDIDATE_COUNT, network)
@@ -94,6 +103,13 @@ def find_candidates(track: Track, network: NetworkSettings) -> list[Candidate]:
         Candidate(video, score_video(track, video), video.id in isrc_ids)
         for video in videos.values()
     ]
+    return sorted(candidates, key=lambda c: c.rank, reverse=True)
+
+
+def find_sounds(track: Searchable, network: NetworkSettings) -> list[Candidate]:
+    """Search SoundCloud and return candidates, best first."""
+    sounds = search_sounds(f"{track.artist} {track.title}", CANDIDATE_COUNT, network)
+    candidates = [Candidate(sound, score_video(track, sound), False) for sound in sounds]
     return sorted(candidates, key=lambda c: c.rank, reverse=True)
 
 

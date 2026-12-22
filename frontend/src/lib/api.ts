@@ -1,10 +1,12 @@
 export const TOKEN_KEY = 'dulidan.auth.token';
 export const UNAUTHORIZED_EVENT = 'dulidan:unauthorized';
+export const INVITE_REQUIRED_EVENT = 'dulidan:invite-required';
 
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code: string | null = null,
   ) {
     super(message);
   }
@@ -37,7 +39,12 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     const detail = typeof payload?.detail === 'string' ? payload.detail : null;
-    throw new ApiError(detail ?? `Der Server hat mit Fehler ${response.status} geantwortet.`, response.status);
+    if (payload?.code === 'invite_required') window.dispatchEvent(new Event(INVITE_REQUIRED_EVENT));
+    throw new ApiError(
+      detail ?? `Der Server hat mit Fehler ${response.status} geantwortet.`,
+      response.status,
+      payload?.code ?? null,
+    );
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }

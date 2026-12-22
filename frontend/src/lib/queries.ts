@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from './api';
 import { toast } from './toast';
-import type { Favorites, ListItem, Me, Playlist, PlaylistDetail, Settings, Track } from './types';
+import type { Favorites, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Track } from './types';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,6 +22,7 @@ export const keys = {
   playlists: ['playlists'] as const,
   playlist: (id: number) => ['playlist', id] as const,
   favorites: ['favorites'] as const,
+  sources: ['sources'] as const,
   candidates: (id: number) => ['candidates', id] as const,
 };
 
@@ -42,6 +43,17 @@ export const usePlaylist = (id: number) =>
 
 export const useFavorites = () =>
   useQuery({ queryKey: keys.favorites, queryFn: () => api.get<Favorites>('/favorites') });
+
+/** Sources that are down for everyone right now. */
+export const useDegradedSources = (): Source[] => {
+  const { data } = useQuery({
+    queryKey: keys.sources,
+    queryFn: () => api.get<Source[]>('/sources'),
+    refetchInterval: 60_000,
+    staleTime: 0,
+  });
+  return data?.filter((source) => source.status === 'degraded') ?? [];
+};
 
 /** Apply an optimistic change to a cached query and return a function that undoes it. */
 async function optimistic<T>(key: QueryKey, change: (old: T) => T): Promise<() => void> {
@@ -71,7 +83,8 @@ export const useCreatePlaylist = () =>
 
 export const useImportPlaylist = () =>
   useMutation({
-    mutationFn: (spotifyId: string) => api.post<PlaylistDetail>(`/playlists/${encodeURIComponent(spotifyId)}/import`),
+    mutationFn: (reference: string) =>
+      api.post<PlaylistDetail>(`/playlists/${encodeURIComponent(reference)}/import`),
     onSuccess: storePlaylist,
   });
 

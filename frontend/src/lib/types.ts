@@ -1,5 +1,7 @@
 export interface Track {
   id: number;
+  source: string;
+  source_id: string | null;
   spotify_id: string | null;
   isrc: string | null;
   title: string;
@@ -8,9 +10,12 @@ export interface Track {
   duration_ms: number;
   cover_url: string | null;
   youtube_id: string | null;
+  audio_source: string | null;
+  audio_source_id: string | null;
   resolve_score: number | null;
   resolve_state: 'pending' | 'ok' | 'failed' | 'manual';
   resolve_error: string | null;
+  resolve_error_source: string | null;
 }
 
 export interface Album {
@@ -38,7 +43,7 @@ export interface ArtistDetail extends Artist {
   albums: Album[];
 }
 
-export interface SpotifyPlaylist {
+export interface RemotePlaylist {
   id: string;
   name: string;
   owner: string;
@@ -53,13 +58,15 @@ export interface SearchResult {
   tracks: Track[];
   albums: Album[];
   artists: Artist[];
-  playlists: SpotifyPlaylist[];
+  playlists: RemotePlaylist[];
 }
 
 export interface Playlist {
   id: number;
   name: string;
   description: string;
+  source: string | null;
+  source_id: string | null;
   spotify_id: string | null;
   cover_url: string | null;
   created_at: string;
@@ -93,17 +100,56 @@ export interface Settings {
   proxy: string;
   prefetch_count: number;
   audio_format: 'auto' | 'opus' | 'aac';
+  audio_chain: string;
 }
 
 export interface Me {
   id: string;
   email: string | null;
   display_name: string | null;
+  role: 'user' | 'admin';
   auth_provider: 'local' | 'supabase';
+  spotify_available: boolean;
   spotify_connected: boolean;
 }
 
 export interface Favorites {
   playlist_id: number | null;
   track_ids: number[];
+}
+
+export interface Source {
+  name: string;
+  label: string;
+  status: 'ok' | 'degraded';
+  last_error: string | null;
+  retry_in: number;
+}
+
+export interface Invite {
+  code: string;
+  created_by: string;
+  used_by: string | null;
+  created_at: string;
+  used_at: string | null;
+}
+
+export interface Account {
+  id: string;
+  email: string | null;
+  display_name: string | null;
+  role: 'user' | 'admin';
+  created_at: string;
+}
+
+export interface Stats {
+  users: number;
+  cache_bytes: number;
+  cache_max_bytes: number;
+  cache_files: number;
+  downloads_total: number;
+  downloads_today: number;
+  downloads_active: number;
+  download_slots: number;
+  sources: Source[];
 }
