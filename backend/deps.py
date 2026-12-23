@@ -8,6 +8,7 @@ from backend.db import session_scope
 from backend.metadata import Catalog, get_catalog
 from backend.services.audio import AudioService, get_audio
 from backend.services.health import SourceHealth, get_health
+from backend.services.imports import ImportService, get_imports
 from backend.services.jams import JamService, get_jams
 from backend.services.spotify import SpotifyClient, get_spotify
 
@@ -35,5 +36,6 @@ async def _jams() -> JamService:
 
 
 Jams = Annotated[JamService, Depends(_jams)]
+Imports = Annotated[ImportService, Depends(get_imports)]
 Metadata = Annotated[Catalog, Depends(get_catalog)]
 Health = Annotated[SourceHealth, Depends(get_health)]

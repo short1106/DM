@@ -8,6 +8,7 @@ import { CollectionHeader, HeaderSkeleton } from '../components/Collection';
 import { Cover } from '../components/Cover';
 import { Dialog } from '../components/Dialog';
 import { openDialog } from '../components/dialogs';
+import { LibraryImport } from '../components/LibraryImport';
 import { SortableRows } from '../components/SortableRows';
 import { CardSkeleton, Empty, Failure, RowSkeleton } from '../components/Status';
 import { TrackRow } from '../components/TrackRow';
@@ -60,7 +61,12 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog title="Playlist importieren" onClose={onClose}>
+    <Dialog title="Musik mitbringen" onClose={onClose}>
+      <section className="mb-5 border-b border-line pb-5">
+        <h3 className="mb-2 font-semibold">Von Spotify</h3>
+        <LibraryImport />
+      </section>
+      <h3 className="mb-2 font-semibold">Von Deezer</h3>
       <form onSubmit={submit}>
         <label className="block text-sm">
           Link oder ID einer Deezer-Playlist
@@ -69,7 +75,6 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             value={text}
             onChange={(event) => setText(event.target.value)}
             aria-invalid={invalid}
-            autoFocus
           />
         </label>
         {invalid && <p className="mt-2 text-sm text-alert">Das ist weder Link noch ID einer Playlist.</p>}
@@ -140,7 +145,7 @@ export function PlaylistsPage() {
       ) : !data ? (
         <CardSkeleton />
       ) : data.length === 0 ? (
-        <Empty title="Noch keine Playlist">Lege eine an oder importiere eine von Deezer.</Empty>
+        <Empty title="Noch keine Playlist">Lege eine an oder bring deine Musik von Spotify oder Deezer mit.</Empty>
       ) : (
         <div className="card-grid">
           {data.map((playlist) => (

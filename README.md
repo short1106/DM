@@ -115,13 +115,30 @@ of the two cannot be played.
 server error, it is paused for ten minutes for everybody and the app says so in a banner. An
 administrator can end the pause under "Verwaltung" → "Quellen".
 
+### Bringing favorites and playlists along from Spotify
+
+"Playlists" → "Importieren" takes a file, so nobody needs a developer account. Either kind works:
+
+- The ZIP with the "Kontodaten" from Spotify's [privacy page](https://www.spotify.com/account/privacy/),
+  which arrives by e-mail after a few days. It has the liked songs and all playlists.
+- CSV files of an export tool such as [Exportify](https://exportify.app), one by one or as a ZIP.
+  Any CSV with a title and an artist column is accepted, so exports from other services work too.
+
+People choose which lists to take. Each track is then looked up in the catalogue, by ISRC if the
+file has one and by artist and title otherwise, about three per second. That happens on the server,
+so the app can be closed meanwhile. Liked songs are added to "Lieblingssongs" without duplicates,
+every other list becomes a new playlist, and tracks that were not found are listed at the end.
+
+A file can have up to 25 MB and 20,000 tracks. Of Spotify's ZIP only the library and the playlists
+are read, and no file is kept. A restart ends a running import; lists that were complete are saved.
+
 ### Spotify is optional
 
 The app does not depend on Spotify: its Web API requires a registered app with credentials, limits
 what personal apps may read, and can change those terms for existing apps. Deezer's catalogue covers
 the same needs without a login, so nobody has to register anything to run this project.
 
-The adapter is there for importing playlists from a Spotify account. To use it:
+The adapter is there for importing playlists directly from a linked Spotify account. To use it:
 
 1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) with the
    "Web API" option and the redirect URI `http://127.0.0.1:8080/api/auth/spotify/callback`.

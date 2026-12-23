@@ -105,6 +105,15 @@ class Catalog:
         name, track_id = self._lookup(ref)
         return self._tracked(name, lambda p: p.get_track(track_id))
 
+    def track_by_isrc(self, isrc: str) -> TrackMeta | None:
+        """Only Deezer can look recordings up by their code, None means that it does not help."""
+        if "deezer" not in self._order:
+            return None
+        try:
+            return self._tracked("deezer", lambda p: p.get_track(f"isrc:{isrc}"))
+        except AppError:
+            return None
+
     def album(self, ref: str) -> AlbumMeta:
         name, album_id = self._lookup(ref)
         return self._tracked(name, lambda p: p.get_album(album_id))

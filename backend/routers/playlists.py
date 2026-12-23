@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from backend.auth import CurrentUser
 from backend.deps import Db, Metadata
 from backend.errors import Conflict, NotFound
-from backend.models import Playlist, PlaylistItem, Setting, Track, utcnow
+from backend.models import Playlist, PlaylistItem, Track, utcnow
 from backend.schemas import (
     FavoritesOut,
     PlaylistCreate,
@@ -19,14 +19,16 @@ from backend.services.library import (
     get_track,
     require_tracks,
     upsert_tracks,
-    write_setting,
+)
+from backend.services.playlists import (
+    add_favorites,
+    append_tracks,
+    favorite_ids,
+    find_favorites,
 )
 from backend.services.ratelimit import playlist_limit
 
 router = APIRouter(prefix="/api", tags=["playlists"])
-
-FAVORITES_KEY = "favorites_playlist_id"
-FAVORITES_NAME = "Lieblingssongs"
 
 
 def _owned(db: Session, user_id: str, playlist_id: int) -> Playlist:
@@ -62,23 +64,6 @@ def _detail(db: Session, playlist: Playlist) -> PlaylistDetail:
         track_count=len(items),
         items=items,
     )
-
-
-def _append(db: Session, playlist: Playlist, track_ids: list[int]) -> None:
-    last = select(func.max(PlaylistItem.position)).where(PlaylistItem.playlist_id == playlist.id)
-    highest = db.scalar(last)
-    start = 0 if highest is None else highest + 1
-    db.add_all(
-        PlaylistItem(
-            user_id=playlist.user_id,
-            playlist_id=playlist.id,
-            track_id=track_id,
-            position=start + offset,
-        )
-        for offset, track_id in enumerate(track_ids)
-    )
-    playlist.updated_at = utcnow()
-    db.flush()
 
 
 @router.get("/playlists")
@@ -155,7 +140,7 @@ def add_items(
 ) -> PlaylistDetail:
     playlist = _owned(db, user.id, playlist_id)
     require_tracks(db, body.track_ids)
-    _append(db, playlist, body.track_ids)
+    append_tracks(db, playlist, body.track_ids)
     return _detail(db, playlist)
 
 
@@ -215,50 +200,33 @@ def import_playlist(reference: str, user: CurrentUser, db: Db, catalog: Metadata
     )
     db.add(playlist)
     db.flush()
-    _append(db, playlist, [track.id for track in tracks])
+    append_tracks(db, playlist, [track.id for track in tracks])
     return _detail(db, playlist)
 
 
 # --- Favorites: a regular playlist that the user's settings point at ---------------------------
 
 
-def _favorites(db: Session, user_id: str) -> Playlist | None:
-    setting = db.get(Setting, (user_id, FAVORITES_KEY))
-    if setting is None:
-        return None
-    query = select(Playlist).where(Playlist.id == int(setting.value), Playlist.user_id == user_id)
-    return db.scalar(query)
-
-
 def _favorites_out(db: Session, playlist: Playlist | None) -> FavoritesOut:
     if playlist is None:
         return FavoritesOut(playlist_id=None, track_ids=[])
-    query = select(PlaylistItem.track_id).where(PlaylistItem.playlist_id == playlist.id)
-    return FavoritesOut(playlist_id=playlist.id, track_ids=list(db.scalars(query)))
+    return FavoritesOut(playlist_id=playlist.id, track_ids=favorite_ids(db, playlist))
 
 
 @router.get("/favorites")
 def read_favorites(user: CurrentUser, db: Db) -> FavoritesOut:
-    return _favorites_out(db, _favorites(db, user.id))
+    return _favorites_out(db, find_favorites(db, user.id))
 
 
 @router.put("/favorites/{track_id}", dependencies=[playlist_limit])
 def add_favorite(track_id: int, user: CurrentUser, db: Db) -> FavoritesOut:
     get_track(db, track_id)
-    playlist = _favorites(db, user.id)
-    if playlist is None:
-        playlist = Playlist(user_id=user.id, name=FAVORITES_NAME)
-        db.add(playlist)
-        db.flush()
-        write_setting(db, user.id, FAVORITES_KEY, str(playlist.id))
-    if track_id not in _favorites_out(db, playlist).track_ids:
-        _append(db, playlist, [track_id])
-    return _favorites_out(db, playlist)
+    return _favorites_out(db, add_favorites(db, user.id, [track_id]))
 
 
 @router.delete("/favorites/{track_id}", dependencies=[playlist_limit])
 def remove_favorite(track_id: int, user: CurrentUser, db: Db) -> FavoritesOut:
-    playlist = _favorites(db, user.id)
+    playlist = find_favorites(db, user.id)
     if playlist is not None:
         db.execute(
             delete(PlaylistItem).where(

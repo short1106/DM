@@ -283,6 +283,33 @@ class DiagnosisOut(Row):
     stages: list[DiagnosisStage]
 
 
+# --- Import -----------------------------------------------------------------------------------
+
+
+class ImportListOut(BaseModel):
+    name: str
+    is_favorites: bool
+    count: int
+
+
+class ImportStart(BaseModel):
+    # Positions in the offered lists.
+    lists: Annotated[list[int], Field(min_length=1, max_length=10_000)]
+
+
+class ImportOut(BaseModel):
+    state: Literal["ready", "running", "done", "failed"]
+    lists: list[ImportListOut]
+    total: int
+    done: int
+    found: int
+    # Artist and title of what the catalogue does not have, complete once the import has ended.
+    missing: list[str]
+    playlists: int
+    favorites: int
+    error: str | None
+
+
 # --- Jam --------------------------------------------------------------------------------------
 
 
@@ -350,6 +377,3 @@ class JamOut(BaseModel):
     # False while the first device is still loading, the position stands still until then.
     started: bool
     position: float
-
-
-# --- Sign-in ----------------------------------------------------------------------------------
