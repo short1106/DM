@@ -5,6 +5,9 @@ from typing import Protocol
 
 from backend.errors import Invalid
 
+# Tracks that no catalogue has, with the details from an imported file.
+FILE_SOURCE = "file"
+
 
 def make_ref(source: str, source_id: str) -> str:
     """Public ID of a catalogue entry. IDs are only unique together with their source."""

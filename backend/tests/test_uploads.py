@@ -28,7 +28,8 @@ def play(client, track):
         ("Testband - Lied 1 (Lyrics)", SECONDS, True),
         ("Lied 1", SECONDS, False),
         ("Testband - Lied 1 (Cover)", SECONDS, False),
-        ("Testband - Lied 1", SECONDS + 4, False),
+        ("Testband - Lied 1", SECONDS + 4, True),
+        ("Testband - Lied 2", SECONDS, False),
     ],
 )
 def test_exact_uploads_by_others_count(client, environment, tracks, title, length, accepted):

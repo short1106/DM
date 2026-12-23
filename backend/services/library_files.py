@@ -22,6 +22,7 @@ MAX_FILE_BYTES = 40 * 1024 * 1024
 MAX_FILES = 1000
 MAX_ENTRIES = 20_000
 
+_TRACK_URI = re.compile(r"(?:spotify:track:|spotify\.com/(?:[\w-]+/)?track/)([A-Za-z0-9]{22})\b")
 _FAVORITE_NAMES = {"liked", "liked songs", "lieblingssongs", "favorites", "favourites"}
 _COLUMNS = {
     "title": ("track name", "title", "name", "titel"),
@@ -29,6 +30,7 @@ _COLUMNS = {
     "album": ("album name", "album"),
     "duration": ("track duration ms", "duration ms"),
     "isrc": ("isrc",),
+    "uri": ("track uri", "spotify uri", "uri", "track url", "spotify url"),
     "playlist": ("playlist name", "playlist"),
 }
 
@@ -41,6 +43,7 @@ class Entry:
     album: str = ""
     duration_ms: int | None = None
     isrc: str | None = None
+    spotify_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -58,11 +61,16 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def _entry(title: Any, artist: Any, album: Any) -> list[Entry]:
+def _spotify_id(uri: Any) -> str | None:
+    match = _TRACK_URI.search(_text(uri))
+    return match[1] if match else None
+
+
+def _entry(title: Any, artist: Any, album: Any, uri: Any) -> list[Entry]:
     """Empty for podcasts and files of one's own, which have no artist or title."""
     if not _text(title) or not _text(artist):
         return []
-    return [Entry(_text(title), (_text(artist),), _text(album))]
+    return [Entry(_text(title), (_text(artist),), _text(album), spotify_id=_spotify_id(uri))]
 
 
 def _read_json(data: bytes) -> list[TrackList]:
@@ -76,7 +84,9 @@ def _read_json(data: bytes) -> list[TrackList]:
     liked = [
         entry
         for item in _dicts(content.get("tracks"))
-        for entry in _entry(item.get("track"), item.get("artist"), item.get("album"))
+        for entry in _entry(
+            item.get("track"), item.get("artist"), item.get("album"), item.get("uri")
+        )
     ]
     if liked:
         lists.append(TrackList(FAVORITES_NAME, True, liked))
@@ -86,7 +96,10 @@ def _read_json(data: bytes) -> list[TrackList]:
             track = item.get("track")
             if isinstance(track, dict):
                 entries += _entry(
-                    track.get("trackName"), track.get("artistName"), track.get("albumName")
+                    track.get("trackName"),
+                    track.get("artistName"),
+                    track.get("albumName"),
+                    track.get("trackUri"),
                 )
         lists.append(TrackList(_text(playlist.get("name")) or "Playlist", False, entries))
     return lists
@@ -129,6 +142,7 @@ def _read_csv(data: bytes, name: str) -> list[TrackList]:
                     cell("album"),
                     int(duration) if duration.isdecimal() and len(duration) < 10 else None,
                     cell("isrc").upper() or None,
+                    _spotify_id(cell("uri")),
                 )
             )
     except csv.Error as error:

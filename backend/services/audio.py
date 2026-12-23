@@ -24,6 +24,7 @@ from backend.config import Config, get_config, split_names
 from backend.db import session_scope
 from backend.errors import AppError, BotCheck, DownloadFailed, ResolveFailed, Unavailable
 from backend.metadata import Catalog, TrackMeta, get_catalog, make_ref
+from backend.metadata.base import FILE_SOURCE
 from backend.models import Download, QueueItem, Track, User
 from backend.services import resolver, youtube
 from backend.services.health import LABELS, SourceHealth, get_health
@@ -300,7 +301,7 @@ class AudioService:
         """Load a track. Listings can lack the ISRC, so fetch it when it is missing."""
         with session_scope() as db:
             track = get_track(db, track_id)
-        if track.isrc or not track.source_id or track.source in SOURCES:
+        if track.isrc or not track.source_id or track.source in (*SOURCES, FILE_SOURCE):
             return track
         if not self._catalog.provider(track.source).has_isrc:
             return track
@@ -351,12 +352,16 @@ class AudioService:
             chain = [stored.source, *([] if manual else chain)]
 
         failures: list[tuple[str, AppError]] = []
-        for name in chain:
-            source = SOURCES[name](options.network, audio_format.selector)
-            known = stored if stored and stored.source == name else None
+        sources = {name: SOURCES[name](options.network, audio_format.selector) for name in chain}
+        # Only when no source has an exact version, the closest one is good enough.
+        attempts = [(name, loose) for loose in (False, True) for name in chain]
+        for name, loose in attempts:
+            if loose and (manual or not all(isinstance(e, ResolveFailed) for _, e in failures)):
+                break
+            known = stored if stored and stored.source == name and not loose else None
             try:
                 resolved, path = await self._try_source(
-                    source, meta, known, manual, track_id, user_id, audio_format
+                    sources[name], meta, known, manual, loose, track_id, user_id, audio_format
                 )
             except AppError as error:
                 log.info("Track %s: %s failed: %s", track_id, name, error.message)
@@ -386,6 +391,7 @@ class AudioService:
         meta: TrackMeta,
         known: ResolvedAudio | None,
         ungated: bool,
+        loose: bool,
         track_id: int,
         user_id: str,
         audio_format: AudioFormat,
@@ -395,7 +401,7 @@ class AudioService:
                 f"{LABELS[source.name]} ist gerade gestört. "
                 f"{self._health.last_error(source.name) or ''}".strip()
             )
-        resolved = known or await source.resolve(meta)
+        resolved = known or await source.resolve(meta, loose=loose)
         skipped: set[str] = set()
         while True:
             try:
@@ -409,7 +415,7 @@ class AudioService:
                 if ungated or not other or len(skipped) >= MAX_VERSIONS:
                     raise
                 try:
-                    resolved = await source.resolve(meta, frozenset(skipped))
+                    resolved = await source.resolve(meta, frozenset(skipped), loose=loose)
                 except ResolveFailed:
                     raise error from None
 
@@ -460,10 +466,10 @@ class AudioService:
                         await asyncio.to_thread(file.write, chunk)
             info = await probe(original)
             if not ungated:
-                check_file(meta, source.name, info)
+                check_file(meta, resolved, info)
             elif meta.source == source.name:
                 # An upload found by searching. SoundCloud serves excerpts of paid tracks.
-                check_duration(meta, info.duration_ms, LABELS[source.name])
+                check_duration(meta.duration_ms, info.duration_ms, LABELS[source.name])
             converted = workdir / audio_format.filename
             await _convert(original, converted, audio_format, info.codec)
             size = converted.stat().st_size
@@ -516,6 +522,10 @@ class AudioService:
             track.resolve_error = track.resolve_error_source = None
             track.resolve_retryable = False
             track.cached_path = str(path)
+            # Tracks from a file can come without these.
+            track.duration_ms = track.duration_ms or resolved.duration_ms or 0
+            if track.cover_url is None and resolved.source == "youtube":
+                track.cover_url = youtube.thumbnail_url(resolved.source_id)
 
     # --- Prefetch -----------------------------------------------------------------------------
 

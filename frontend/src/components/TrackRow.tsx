@@ -87,7 +87,7 @@ export function TrackRow({ track, onPlay, active, handle, onRemove, removeLabel,
         {track.resolve_state === 'failed' && (
           <TriangleAlert size={16} className="shrink-0 text-alert" aria-label="Nicht abspielbar" />
         )}
-        <span className="hidden text-sm tabular-nums text-mist sm:block">{formatTime(track.duration_ms / 1000)}</span>
+        <span className="hidden text-sm tabular-nums text-mist sm:block">{track.duration_ms ? formatTime(track.duration_ms / 1000) : '–'}</span>
       </button>
       <FavoriteButton track={track} className="hidden sm:inline-flex" />
       <button

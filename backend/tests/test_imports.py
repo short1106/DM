@@ -9,7 +9,7 @@ import pytest
 from backend.errors import AppError, Invalid, NotFound, UpstreamError
 from backend.metadata import TrackMeta, get_catalog
 from backend.services import imports
-from backend.services.imports import find_track, get_imports
+from backend.services.imports import _from_file, find_track, get_imports
 from backend.services.library_files import MAX_UPLOAD_BYTES, Entry, read_library
 
 LIBRARY = {
@@ -105,6 +105,18 @@ def test_refuses_archives_that_unpack_to_too_much(monkeypatch):
         read_library("x.zip", pack({"a.csv": CSV}))
 
 
+def test_uncatalogued_tracks_keep_their_details():
+    uri = "spotify:track:" + "a" * 22
+    text = f"Track URI,Track Name,Artist Name(s),Track Duration (ms)\n{uri},Titel,A;B,61000\n"
+    [entry] = read_library("x.csv", text.encode())[0].entries
+    meta = _from_file(entry)
+    assert (meta.source, meta.source_id) == ("spotify", "a" * 22)
+    assert (meta.title, meta.artist, meta.duration_ms) == ("Titel", "A, B", 61000)
+    unnamed = _from_file(Entry("Titel", ("Tyler, The Creator",)))
+    assert unnamed.source == "file" and unnamed.artist == "Tyler, The Creator"
+    assert unnamed.source_id == _from_file(Entry("titel", ("Tyler, the creator",))).source_id
+
+
 # --- Matching -----------------------------------------------------------------------------------
 
 
@@ -181,16 +193,23 @@ def test_import(client, tracks, catalog):
 
     assert client.post("/api/imports/start", json={"lists": [0, 1]}).status_code == 202
     job = finish(client)
-    assert (job["state"], job["done"], job["found"]) == ("done", 4, 3)
-    assert job["missing"] == ["Niemand – Gibt es nicht"]
+    assert (job["state"], job["done"]) == ("done", 4)
+    assert job["uncatalogued"] == ["Niemand – Gibt es nicht"]
     assert (job["favorites"], job["playlists"]) == (2, 1)
     names = {p["name"]: p["track_count"] for p in client.get("/api/playlists").json()}
-    assert names == {"Lieblingssongs": 3, "Sommer": 1}
+    assert names == {"Lieblingssongs": 3, "Sommer": 2}
 
-    # Once more: favorites are not doubled.
+    # Once more: nothing is doubled, and what is missing comes back.
+    summer = next(p for p in client.get("/api/playlists").json() if p["name"] == "Sommer")
+    url = f"/api/playlists/{summer['id']}"
+    before = client.get(url).json()["items"]
+    client.delete(f"{url}/items/{before[0]['id']}")
     upload(client)
-    client.post("/api/imports/start", json={"lists": [0]})
+    client.post("/api/imports/start", json={"lists": [0, 1]})
     finish(client)
+    assert len(client.get("/api/playlists").json()) == 2
+    after = client.get(url).json()["items"]
+    assert [i["track"]["id"] for i in after] == [i["track"]["id"] for i in before]
     assert len(client.get("/api/favorites").json()["track_ids"]) == 3
     assert client.delete("/api/imports").status_code == 204
     assert client.get("/api/imports").status_code == 204
@@ -217,7 +236,7 @@ def test_waits_out_an_outage(client, catalog, monkeypatch):
     monkeypatch.setattr(catalog, "search", flaky)
     upload(client)
     client.post("/api/imports/start", json={"lists": [0]})
-    assert finish(client)["found"] == 2
+    assert finish(client)["uncatalogued"] == []
 
 
 def test_lasting_outage_fails_instead_of_reporting_missing_tracks(client, catalog, monkeypatch):
@@ -228,7 +247,7 @@ def test_lasting_outage_fails_instead_of_reporting_missing_tracks(client, catalo
     upload(client)
     client.post("/api/imports/start", json={"lists": [0]})
     job = finish(client)
-    assert (job["state"], job["missing"]) == ("failed", [])
+    assert (job["state"], job["uncatalogued"]) == ("failed", [])
     assert "Deezer" in job["error"]
 
 
@@ -239,7 +258,7 @@ def test_unknown_tracks_do_not_stop_the_import(client, catalog, monkeypatch):
     monkeypatch.setattr(catalog, "search", missing)
     upload(client)
     client.post("/api/imports/start", json={"lists": [0]})
-    assert len(finish(client)["missing"]) == 2
+    assert len(finish(client)["uncatalogued"]) == 2
 
 
 def test_one_import_at_a_time_and_cancelling(client, catalog, monkeypatch):

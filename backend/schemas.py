@@ -302,9 +302,8 @@ class ImportOut(BaseModel):
     lists: list[ImportListOut]
     total: int
     done: int
-    found: int
-    # Artist and title of what the catalogue does not have, complete once the import has ended.
-    missing: list[str]
+    # Artist and title of what no catalogue has, complete once the import has ended.
+    uncatalogued: list[str]
     playlists: int
     favorites: int
     error: str | None

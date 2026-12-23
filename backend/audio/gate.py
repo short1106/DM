@@ -13,6 +13,8 @@ from backend.services.resolver import channel_matches_artist
 
 MAX_DEVIATION_MS = 5_000
 MIN_BITRATE = 96_000
+# For recordings that are the last resort.
+MIN_LOOSE_BITRATE = 64_000
 # What a recording reaches without points for its channel, see `resolver.score_video`.
 EXACT_SCORE = 60
 
@@ -28,15 +30,18 @@ class AudioInfo:
     bitrate: int
 
 
-def check_duration(meta: TrackMeta, duration_ms: int | None, label: str) -> None:
-    if duration_ms is None or abs(duration_ms - meta.duration_ms) > MAX_DEVIATION_MS:
+def check_duration(expected_ms: int, duration_ms: int | None, label: str) -> None:
+    """Zero stands for a length that nobody knows, which fits everything."""
+    if not expected_ms:
+        return
+    if duration_ms is None or abs(duration_ms - expected_ms) > MAX_DEVIATION_MS:
         raise QualityRejected(f"Die Version von {label} hat nicht die passende Länge.")
 
 
 def check_listing(meta: TrackMeta, resolved: ResolvedAudio, *, allow_others: bool = False) -> None:
     """First pass, on what the source claims before anything is downloaded."""
     label = LABELS[resolved.source]
-    check_duration(meta, resolved.duration_ms, label)
+    check_duration(meta.duration_ms, resolved.duration_ms, label)
     by_artist = channel_matches_artist(resolved.uploader, meta.artist)
     # Uploads by others count if everything else fits: length, full title and named artist.
     exact = (resolved.score or 0) >= EXACT_SCORE and channel_matches_artist(
@@ -46,11 +51,13 @@ def check_listing(meta: TrackMeta, resolved: ResolvedAudio, *, allow_others: boo
         raise QualityRejected(f"Bei {label} gibt es keine passende Version vom Interpreten.")
 
 
-def check_file(meta: TrackMeta, source: str, info: AudioInfo) -> None:
+def check_file(meta: TrackMeta, resolved: ResolvedAudio, info: AudioInfo) -> None:
     """Second pass, on the downloaded file. Catches previews and low-quality streams."""
-    label = LABELS[source]
-    check_duration(meta, info.duration_ms, label)
-    if info.bitrate < MIN_BITRATE:
+    label = LABELS[resolved.source]
+    # Without a length to go by, the file has to be as long as the source claims.
+    expected = 0 if resolved.is_loose else meta.duration_ms
+    check_duration(expected or resolved.duration_ms or 0, info.duration_ms, label)
+    if info.bitrate < (MIN_LOOSE_BITRATE if resolved.is_loose else MIN_BITRATE):
         raise QualityRejected(
             f"Die Version von {label} hat nur {info.bitrate // 1000} kbit/s, "
             "eine passende Qualität fehlt."

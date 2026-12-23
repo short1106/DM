@@ -100,6 +100,11 @@ passes these checks:
 
 If a version is gone, blocked or of poor quality, up to two more of the same source are tried.
 
+**When nothing fits exactly.** If no source has such a version, a second, wider search takes the
+closest recording of the same song: a music video with an intro, another cut, an upload by somebody
+else or a live recording. Title and artist still have to match, covers, karaoke and remixes stay out,
+and it needs 64 kbit/s. Recordings from the artist's own channel come first.
+
 If no source delivers, the track is marked as failed together with the last source and its reason,
 and a version can be picked by hand in the player. Users can choose their own order under
 "Einstellungen".
@@ -127,7 +132,11 @@ administrator can end the pause under "Verwaltung" → "Quellen".
 People choose which lists to take. Each track is then looked up in the catalogue, by ISRC if the
 file has one and by artist and title otherwise, about three per second. That happens on the server,
 so the app can be closed meanwhile. Liked songs are added to "Lieblingssongs" without duplicates,
-every other list becomes a new playlist, and tracks that were not found are listed at the end.
+and every other list becomes a playlist.
+
+No track is left out. What the catalogue does not have is stored with the details from the file and
+listed at the end; playing it searches YouTube and SoundCloud like for any other track. Importing a
+file again completes playlists of the same name instead of doubling them.
 
 A file can have up to 25 MB and 20,000 tracks. Of Spotify's ZIP only the library and the playlists
 are read, and no file is kept. A restart ends a running import; lists that were complete are saved.
@@ -633,7 +642,7 @@ Migrations run automatically at startup.
   instead of redirecting, because a page navigation could not carry the user's bearer token.
 - **Artist pages use search with Spotify.** It removed the top-tracks endpoint for personal apps, so the
   page shows the most relevant search results by exactly that artist.
-- **Imports are copies.** Importing the same playlist twice creates two playlists, so an import
+- **Imports by link are copies.** Importing the same playlist twice creates two playlists, so an import
   never overwrites local changes.
 - **Cookie files are confined** to the `cookies` folder, so the setting cannot reach other files. A
   browser profile can be anywhere, which is another reason why only administrators can set it.
