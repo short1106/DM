@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Header
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.sqlite import insert
 
 from backend.auth import CurrentUser
 from backend.db import session_scope
@@ -31,8 +32,14 @@ HISTORY_LENGTH = 50
 
 def _remember_play(user_id: str, track_id: int) -> None:
     with session_scope() as db:
-        db.merge(Play(user_id=user_id, track_id=track_id, played_at=utcnow()))
-        db.flush()
+        # In one statement, as players ask for the same track several times at once.
+        now = utcnow()
+        play = insert(Play).values(user_id=user_id, track_id=track_id, played_at=now)
+        db.execute(
+            play.on_conflict_do_update(
+                index_elements=["user_id", "track_id"], set_={"played_at": now}
+            )
+        )
         latest = (
             select(Play.track_id)
             .where(Play.user_id == user_id)

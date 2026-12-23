@@ -127,6 +127,18 @@ export interface Favorites {
   track_ids: number[];
 }
 
+export interface LibraryImport {
+  state: 'ready' | 'running' | 'done' | 'failed';
+  lists: { name: string; is_favorites: boolean; count: number }[];
+  total: number;
+  done: number;
+  found: number;
+  missing: string[];
+  playlists: number;
+  favorites: number;
+  error: string | null;
+}
+
 export interface Source {
   name: string;
   label: string;

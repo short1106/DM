@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from './api';
 import { toast } from './toast';
-import type { Favorites, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Track } from './types';
+import type { Favorites, LibraryImport, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Track } from './types';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,6 +24,7 @@ export const keys = {
   favorites: ['favorites'] as const,
   sources: ['sources'] as const,
   history: ['history'] as const,
+  libraryImport: ['library-import'] as const,
   candidates: (id: number) => ['candidates', id] as const,
 };
 
@@ -99,6 +100,48 @@ export const useImportPlaylist = () =>
     mutationFn: (reference: string) =>
       api.post<PlaylistDetail>(`/playlists/${encodeURIComponent(reference)}/import`),
     onSuccess: storePlaylist,
+  });
+
+// --- Import from a file ---
+
+/** Follows a running import. Lists show up in the library as they are completed. */
+export const useImport = () =>
+  useQuery({
+    queryKey: keys.libraryImport,
+    queryFn: async ({ signal }) => {
+      const before = queryClient.getQueryData<LibraryImport | null>(keys.libraryImport);
+      const job = (await api.get<LibraryImport | undefined>('/imports', signal)) ?? null;
+      if (job?.favorites !== before?.favorites || job?.playlists !== before?.playlists) {
+        void refreshPlaylists();
+        void queryClient.invalidateQueries({ queryKey: keys.favorites });
+        void queryClient.invalidateQueries({ queryKey: ['playlist'] });
+      }
+      return job;
+    },
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.state === 'running' ? 1500 : false),
+  });
+
+const storeImport = (job: LibraryImport) => queryClient.setQueryData(keys.libraryImport, job);
+
+export const useUploadLibrary = () =>
+  useMutation({
+    mutationFn: (file: File) => api.post<LibraryImport>(`/imports?name=${encodeURIComponent(file.name.slice(-300))}`, file),
+    onSuccess: storeImport,
+    // The dialog shows the reason next to the button.
+    onError: () => undefined,
+  });
+
+export const useStartImport = () =>
+  useMutation({
+    mutationFn: (lists: number[]) => api.post<LibraryImport>('/imports/start', { lists }),
+    onSuccess: storeImport,
+  });
+
+export const useDiscardImport = () =>
+  useMutation({
+    mutationFn: () => api.delete('/imports'),
+    onSuccess: () => queryClient.setQueryData(keys.libraryImport, null),
   });
 
 export const useUpdatePlaylist = (id: number) =>

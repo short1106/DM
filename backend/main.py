@@ -13,11 +13,22 @@ from backend.auth import get_auth_provider
 from backend.config import get_config
 from backend.db import run_migrations
 from backend.errors import AppError
-from backend.routers import account, admin, catalog, cookies, diagnostics, jam, playback, playlists
+from backend.routers import (
+    account,
+    admin,
+    catalog,
+    cookies,
+    diagnostics,
+    imports,
+    jam,
+    playback,
+    playlists,
+)
 from backend.services.accounts import ensure_local_user
 from backend.services.audio import close_audio, get_audio
 from backend.services.cookies import desk, keep_signed_in
 from backend.services.health import get_health
+from backend.services.imports import close_imports
 from backend.services.jams import close_jams
 from backend.web import mount_web_app
 
@@ -37,6 +48,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
     schedule.cancel()
     desk.close()
+    close_imports()
     close_jams()
     close_audio()
 
@@ -49,7 +61,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
-for module in (account, admin, cookies, diagnostics, catalog, playlists, playback, jam):
+for module in (account, admin, cookies, diagnostics, catalog, playlists, playback, jam, imports):
     app.include_router(module.router)
 if web_dir := get_config().web_dir:
     mount_web_app(app, web_dir)
