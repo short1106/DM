@@ -27,7 +27,7 @@ export function Dialog({ title, onClose, children }: Props) {
       onClick={(event) => {
         if (event.target === ref.current) onClose();
       }}
-      className="w-[min(32rem,calc(100vw-1.5rem))] rounded-xl border border-line bg-panel p-0 text-chalk"
+      className="pop-in w-[min(32rem,calc(100vw-1.5rem))] rounded-xl border border-line bg-panel p-0 text-chalk"
     >
       <div className="flex max-h-[80dvh] flex-col">
         <div className="flex items-center justify-between gap-2 border-b border-line py-2 pl-5 pr-2">

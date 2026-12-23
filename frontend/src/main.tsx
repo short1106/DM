@@ -12,6 +12,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { AuthProvider } from './auth/AuthContext';
 import { Layout } from './components/Layout';
 import { Toasts } from './components/Status';
+import { finishIntro } from './lib/motion';
 import { queryClient } from './lib/queries';
 import { LoginPage, RegisterPage } from './pages/AccountPages';
 import { AdminPage } from './pages/AdminPage';
@@ -67,3 +68,4 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+finishIntro();

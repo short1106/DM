@@ -19,16 +19,20 @@ import { openDialog } from './dialogs';
 import { Menu, MenuItem } from './Menu';
 
 export function FavoriteButton({ track, className = '' }: { track: Track; className?: string }) {
+  const [clicked, setClicked] = useState(false);
   const favorite = useFavorites().data?.track_ids.includes(track.id) ?? false;
   return (
     <button
       type="button"
-      className={`icon-btn ${favorite ? '!text-accent' : ''} ${className}`}
-      onClick={() => toggleFavorite(track)}
+      className={`icon-btn ${favorite ? '!text-chalk' : ''} ${className}`}
+      onClick={() => {
+        setClicked(true);
+        toggleFavorite(track);
+      }}
       aria-pressed={favorite}
       aria-label={favorite ? 'Aus Lieblingssongs entfernen' : 'Zu Lieblingssongs hinzufügen'}
     >
-      <Heart size={18} fill={favorite ? 'currentColor' : 'none'} />
+      <Heart size={18} fill={favorite ? 'currentColor' : 'none'} className={clicked && favorite ? 'heartbeat' : ''} />
     </button>
   );
 }
@@ -74,13 +78,13 @@ export function TrackRow({ track, onPlay, active, handle, onRemove, removeLabel,
               aria-hidden
             >
               {[0, 1, 2].map((bar) => (
-                <span key={bar} className="h-5 w-[3px] rounded-sm bg-accent" />
+                <span key={bar} className="h-5 w-[3px] rounded-sm bg-chalk" />
               ))}
             </span>
           )}
         </span>
         <span className="min-w-0 flex-[3]">
-          <span className={`block truncate font-medium ${current ? 'text-accent' : ''}`}>{track.title}</span>
+          <span className={`block truncate ${current ? 'font-bold' : 'font-medium'}`}>{track.title}</span>
           <span className="block truncate text-sm text-mist">{note ? `${track.artist} · ${note}` : track.artist}</span>
         </span>
         <span className="hidden min-w-0 flex-[2] truncate text-sm text-mist 2xl:block">{track.album}</span>

@@ -11,7 +11,7 @@ from backend.auth import CurrentUser
 from backend.db import session_scope
 from backend.deps import Audio, Db, Jams
 from backend.errors import AppError, NotFound
-from backend.models import QueueItem
+from backend.models import Play, QueueItem, utcnow
 from backend.schemas import CandidateOut, ItemOut, QueueUpdate, ResolveOverride, TrackOut
 from backend.services.audio import SourceOptions, choose_format, source_options
 from backend.services.library import get_track, read_settings, require_tracks
@@ -24,6 +24,29 @@ def _settings_of(user_id: str) -> tuple[dict[str, str], SourceOptions]:
     with session_scope() as db:
         settings = read_settings(db, user_id)
         return settings, source_options(db, settings)
+
+
+HISTORY_LENGTH = 50
+
+
+def _remember_play(user_id: str, track_id: int) -> None:
+    with session_scope() as db:
+        db.merge(Play(user_id=user_id, track_id=track_id, played_at=utcnow()))
+        db.flush()
+        latest = (
+            select(Play.track_id)
+            .where(Play.user_id == user_id)
+            .order_by(Play.played_at.desc())
+            .limit(HISTORY_LENGTH)
+        )
+        db.execute(delete(Play).where(Play.user_id == user_id, Play.track_id.not_in(latest)))
+
+
+@router.get("/history")
+def read_history(user: CurrentUser, db: Db) -> list[TrackOut]:
+    """What the user played last, newest first and every track once."""
+    query = select(Play).where(Play.user_id == user.id).order_by(Play.played_at.desc())
+    return [play.track for play in db.scalars(query)]
 
 
 # --- Queue ------------------------------------------------------------------------------------
@@ -137,6 +160,7 @@ async def stream(
     except AppError:
         limiter.stream_failed(user.id)
         raise
+    await run_in_threadpool(_remember_play, user.id, track_id)
     # Scheduled before the body is sent, so a slow or aborted transfer cannot delay it.
     shared = None
     # A second device of the same person may play something of its own.

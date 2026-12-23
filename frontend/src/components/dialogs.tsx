@@ -71,7 +71,7 @@ function CandidateDialog({ track }: { track: Track }) {
                     : ` · Übereinstimmung ${Math.max(0, Math.round(candidate.score))} von 100`}
                 </span>
               </span>
-              {candidate.selected && <span className="text-xs font-semibold text-accent">Aktuell</span>}
+              {candidate.selected && <span className="text-xs font-semibold text-chalk">Aktuell</span>}
             </button>
           </li>
         ))}

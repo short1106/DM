@@ -13,6 +13,7 @@ from backend.models import (
     LOCAL_USER_ID,
     Download,
     Invite,
+    Play,
     Playlist,
     PlaylistItem,
     QueueItem,
@@ -23,7 +24,7 @@ from backend.models import (
 from backend.models import User as UserRow
 
 # Everything a user can own.
-_OWNED = (Playlist, PlaylistItem, QueueItem, Setting, SpotifyToken, Download, Invite)
+_OWNED = (Playlist, PlaylistItem, QueueItem, Play, Setting, SpotifyToken, Download, Invite)
 
 # Serializes sign-ups, so that exactly one user can be the first.
 _lock = threading.Lock()

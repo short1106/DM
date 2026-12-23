@@ -28,7 +28,7 @@ export function QueuePage() {
       {queue.length === 0 && (
         <Empty title="Nichts in der Warteschlange">
           Starte einen Titel über die{' '}
-          <Link to="/suche" className="text-accent underline">
+          <Link to="/suche" className="text-chalk underline underline-offset-4">
             Suche
           </Link>{' '}
           oder eine Playlist.

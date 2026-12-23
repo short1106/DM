@@ -97,7 +97,7 @@ function SourceBanner() {
   const minutes = Math.max(1, Math.ceil(Math.max(...degraded.map((source) => source.retry_in)) / 60));
   return (
     <p role="status" className="flex items-center gap-3 border-b border-line bg-raised px-4 py-2 text-sm md:px-8">
-      <TriangleAlert size={16} className="shrink-0 text-accent" aria-hidden />
+      <TriangleAlert size={16} className="shrink-0 text-alert" aria-hidden />
       <span>
         {names} {degraded.length > 1 ? 'sind' : 'ist'} gerade gestört. Nächster Versuch in{' '}
         {minutes === 1 ? 'einer Minute' : `${minutes} Minuten`}, bereits geladene Titel laufen weiter.
@@ -128,7 +128,7 @@ function CookieBanner() {
   }[problem ?? 'setup'];
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-raised px-4 py-2 text-sm md:px-8">
-      <TriangleAlert size={16} className="shrink-0 text-accent" aria-hidden />
+      <TriangleAlert size={16} className="shrink-0 text-alert" aria-hidden />
       <p className="min-w-0 flex-1 basis-60">
         <strong className="font-semibold">{title}</strong> {text}
         {!isAdmin && ' Bitte gib der Person Bescheid, die den Server betreibt.'}
@@ -171,7 +171,7 @@ function BottomNavigation() {
           to={to}
           className={({ isActive }) =>
             `flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-              isActive ? 'text-accent' : 'text-mist'
+              isActive ? 'text-chalk' : 'text-mist'
             }`
           }
         >
@@ -207,7 +207,7 @@ export function Layout() {
           <CookieBanner />
           <SourceBanner />
           <Header />
-          <main key={pathname} className="min-h-0 flex-1 overflow-y-auto px-4 pb-14 pt-3 md:px-8">
+          <main key={pathname} className="page-in min-h-0 flex-1 overflow-y-auto px-4 pb-14 pt-3 md:px-8">
             <Outlet />
           </main>
         </div>

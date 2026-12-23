@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, errorMessage, INVITE_REQUIRED_EVENT, UNAUTHORIZED_EVENT } from '../lib/api';
+import { reveal } from '../lib/motion';
 import { keys, queryClient, useMe } from '../lib/queries';
 import type { AuthConfig, Me } from '../lib/types';
 import { leaveQuietly } from '../player/jam';
@@ -77,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     localStorage.removeItem(SIGNED_OUT_KEY);
     setSignedOut(false);
+    reveal();
   }, []);
 
   const signIn = useCallback(

@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- For tabs. Without the cuts of the full logo, which blur at 16 pixels. -->
   <rect width="512" height="512" rx="112" fill="#0e0b14" />
-  <g transform="translate(130 110.4) scale(0.56)">
-    <path fill="#d02cff" d="M145 35.2C264.2 92.2 394 178.4 486 247Q500 257 500 260L492 266H356L348 260C296 220 220 178 145 156Z" />
-    <path fill="#9a2be0" d="M127 492.3L145 484.8C264.2 427.8 394 341.6 486 273Q500 263 500 260H348C296 300 215 345 128 368Z" />
-    <path fill="#7a2cc4" d="M0 0H62C78.6 6 95.6 12.9 113 20.5V190L0 262Z" />
-    <path fill="#9130d6" d="M0 520H62C78.6 514 95.6 507.1 113 499.5L130 492V216L0 299Z" />
+  <g transform="translate(92 69) scale(0.72)">
+    <path fill="#d02cff" d="M0 0H62C230 62 394 178 486 247Q500 257 500 260H330C280 222 220 190 150 168V260H0Z" />
+    <path fill="#9a2be0" d="M0 520H62C230 458 394 342 486 273Q500 263 500 260H330C280 298 220 330 150 352V260H0Z" />
   </g>
 </svg>

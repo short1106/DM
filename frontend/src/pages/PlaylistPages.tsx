@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { CollectionHeader, HeaderSkeleton } from '../components/Collection';
-import { Cover } from '../components/Cover';
+import { Cover, PlaylistCover } from '../components/Cover';
 import { Dialog } from '../components/Dialog';
 import { openDialog } from '../components/dialogs';
 import { SortableRows } from '../components/SortableRows';
@@ -81,7 +81,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
       {user?.spotify_available && !user.spotify_connected && (
         <p className="mt-5 border-t border-line pt-4 text-sm text-mist">
           Für Playlists von Spotify verbinde dein Konto in den{' '}
-          <Link to="/einstellungen" className="text-accent underline">
+          <Link to="/einstellungen" className="text-chalk underline underline-offset-4">
             Einstellungen
           </Link>
           .
@@ -145,8 +145,8 @@ export function PlaylistsPage() {
         <div className="card-grid">
           {data.map((playlist) => (
             <Link key={playlist.id} to={`/playlist/${playlist.id}`} className="group min-w-0">
-              <Cover url={playlist.cover_url} className="aspect-square w-full" />
-              <span className="mt-2 block truncate font-medium group-hover:text-accent">{playlist.name}</span>
+              <PlaylistCover url={playlist.cover_url} />
+              <span className="mt-2 block truncate font-medium group-hover:underline">{playlist.name}</span>
               <span className="text-sm text-mist">{countTracks(playlist.track_count)}</span>
             </Link>
           ))}
@@ -267,7 +267,7 @@ export function PlaylistPage() {
       </CollectionHeader>
       {tracks.length === 0 && (
         <Empty title="Diese Playlist ist leer">
-          <Link to="/suche" className="text-accent underline">
+          <Link to="/suche" className="text-chalk underline underline-offset-4">
             Suche Musik
           </Link>{' '}
           und füge sie über das Menü am Titel hinzu.

@@ -116,6 +116,24 @@ class QueueItem(Base):
     track: Mapped[Track] = relationship(lazy="joined")
 
 
+class Play(Base):
+    """When a user last played a track, only the latest ones are kept."""
+
+    __tablename__ = "plays"
+
+    user_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        default=LOCAL_USER_ID,
+        server_default=LOCAL_USER_ID,
+    )
+    track_id: Mapped[int] = mapped_column(ForeignKey("tracks.id"), primary_key=True)
+    played_at: Mapped[datetime]
+
+    track: Mapped[Track] = relationship(lazy="joined")
+
+
 class Setting(Base):
     __tablename__ = "settings"
 
