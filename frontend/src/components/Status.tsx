@@ -63,7 +63,7 @@ export function Toasts() {
       {toasts.map((toast) => (
         <p
           key={toast.id}
-          className={`max-w-md rounded-lg border bg-raised px-4 py-2 text-sm shadow-lg ${
+          className={`pop-in max-w-md rounded-lg border bg-raised px-4 py-2 text-sm shadow-lg ${
             toast.tone === 'error' ? 'border-alert text-alert' : 'border-line'
           }`}
         >

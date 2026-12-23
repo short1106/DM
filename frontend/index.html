@@ -12,6 +12,94 @@
     <title>Dulidan Music</title>
   </head>
   <body>
+    <!-- The start animation. It is here and not in the app, so that it is there before the app is. -->
+    <style>
+      body {
+        background: #0e0b14;
+      }
+      #intro {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #0e0b14;
+      }
+      #intro > * {
+        grid-area: 1 / 1;
+      }
+      #intro i {
+        width: min(78vmin, 520px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background:
+          conic-gradient(from 20deg, transparent 0deg, #ffffff2b 25deg, transparent 50deg 180deg, #ffffff2b 205deg, transparent 230deg),
+          radial-gradient(circle, #0e0b14 0 34%, transparent 34.5%),
+          repeating-radial-gradient(circle, #16101f 0 3px, #4d3f61 3px 4px);
+        animation:
+          intro-record 0.7s 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards,
+          intro-turn 2.4s 0.42s linear infinite;
+      }
+      #intro svg {
+        width: min(17vmin, 114px);
+        /* Above the record, whose animation gives it a layer of its own. */
+        position: relative;
+        z-index: 1;
+        margin-left: 2vmin;
+        overflow: visible;
+      }
+      #intro path {
+        animation: intro-piece 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.15) backwards;
+      }
+      @keyframes intro-piece {
+        from {
+          opacity: 0;
+          transform: translate(var(--x), var(--y)) rotate(var(--r));
+        }
+      }
+      @keyframes intro-record {
+        from {
+          opacity: 0;
+          scale: 0.3;
+        }
+      }
+      @keyframes intro-turn {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .starting #root,
+      .revealing #root {
+        position: relative;
+        z-index: 1;
+        min-height: 100dvh;
+        background: #0e0b14;
+      }
+      /* Not only invisible, so that the page's own animations wait as well. */
+      .starting #root {
+        display: none;
+      }
+    </style>
+    <div id="intro" aria-hidden="true">
+      <i></i>
+      <svg viewBox="0 0 500 520">
+        <path style="--x: 420px; --y: -420px; --r: 70deg" fill="#d02cff" d="M145 35.2C264.2 92.2 394 178.4 486 247Q500 257 500 260L492 266H356L348 260C296 220 220 178 145 156Z" />
+        <path style="--x: 420px; --y: 420px; --r: -70deg; animation-delay: 0.06s" fill="#9a2be0" d="M127 492.3L145 484.8C264.2 427.8 394 341.6 486 273Q500 263 500 260H348C296 300 215 345 128 368Z" />
+        <path style="--x: -520px; --y: -300px; --r: -60deg; animation-delay: 0.12s" fill="#7a2cc4" d="M0 0H62C78.6 6 95.6 12.9 113 20.5V190L0 262Z" />
+        <path style="--x: -520px; --y: 300px; --r: 60deg; animation-delay: 0.18s" fill="#9130d6" d="M0 520H62C78.6 514 95.6 507.1 113 499.5L130 492V216L0 299Z" />
+      </svg>
+    </div>
+    <script>
+      // Once per start, not when the page is loaded again.
+      (function () {
+        var seen = true;
+        try {
+          seen = sessionStorage.getItem('dulidan.intro') !== null;
+          sessionStorage.setItem('dulidan.intro', '1');
+        } catch (error) {}
+        if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) document.getElementById('intro').remove();
+        else document.documentElement.classList.add('starting');
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

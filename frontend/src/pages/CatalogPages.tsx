@@ -26,7 +26,7 @@ export function AlbumPage() {
     <>
       <CollectionHeader title={data.name} cover={data.cover_url} tracks={data.tracks}>
         {data.artist_id ? (
-          <Link to={`/interpret/${data.artist_id}`} className="text-chalk hover:text-accent">
+          <Link to={`/interpret/${data.artist_id}`} className="text-chalk hover:underline">
             {data.artist}
           </Link>
         ) : (

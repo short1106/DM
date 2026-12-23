@@ -8,6 +8,7 @@ app with a REST API and installs as a PWA on phones.
 - Tracks are matched by ISRC and name, scored, checked and remembered. A wrong match can be
   replaced with one tap.
 - Audio is cached on disk with a size limit, and the next tracks in the queue are loaded ahead.
+- The start page shows what you played last, kept per account on the server (the latest 50 titles).
 - Several people can share a server, each with their own playlists, queue and settings.
 - In a [jam](#jam-listening-together) they listen together, everybody on their own device.
 

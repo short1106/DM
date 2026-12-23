@@ -107,7 +107,7 @@ function Statistics() {
           </span>
         </p>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
-          <div className="h-full bg-accent" style={{ width: `${share}%` }} />
+          <div className="h-full bg-chalk" style={{ width: `${share}%` }} />
         </div>
       </Section>
       {data.heartbeat && <SignIn heartbeat={data.heartbeat} />}

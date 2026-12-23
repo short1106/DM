@@ -23,9 +23,18 @@ export const keys = {
   playlist: (id: number) => ['playlist', id] as const,
   favorites: ['favorites'] as const,
   sources: ['sources'] as const,
+  history: ['history'] as const,
   libraryImport: ['library-import'] as const,
   candidates: (id: number) => ['candidates', id] as const,
 };
+
+/** Asked again whenever a page shows it, playing a title changes it. */
+export const useHistory = () =>
+  useQuery({
+    queryKey: keys.history,
+    queryFn: () => api.get<Track[]>('/history'),
+    refetchOnMount: 'always',
+  });
 
 export const useMe = (enabled = true) =>
   useQuery({ queryKey: keys.me, queryFn: () => api.get<Me>('/me'), enabled });

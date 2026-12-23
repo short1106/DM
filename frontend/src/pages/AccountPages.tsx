@@ -5,22 +5,25 @@ import { useAuth } from '../auth/AuthContext';
 import { MIN_PASSWORD_LENGTH } from '../auth/session';
 import { Logo } from '../components/Logo';
 import { Failure } from '../components/Status';
-import { Vinyl } from '../components/Vinyl';
+import { Turntable } from '../components/Turntable';
 import { errorMessage } from '../lib/api';
 import { rememberedPath } from '../lib/returnTo';
 
-/** The form on one side and, where there is room, a large record on the other. */
-function Frame({ children }: { children: ReactNode }) {
+/** The form next to a record player, which looks in from above on phones. */
+function Frame({ children, busy = false, typed = 0 }: { children: ReactNode; busy?: boolean; typed?: number }) {
   return (
-    <div className="flex min-h-dvh">
-      <main className="flex min-w-0 flex-1 items-center justify-center px-6 py-10">
-        <div className="w-full max-w-sm">
-          <Logo className="mb-12 text-3xl" />
+    <div className="flex min-h-dvh flex-col lg:flex-row">
+      <div className="turntable-light relative h-[clamp(130px,22dvh,190px)] shrink-0 overflow-hidden lg:hidden">
+        <Turntable playing={busy} steps={typed} className="!absolute bottom-7 left-1/2 w-[300px] -translate-x-1/2" />
+      </div>
+      <main className="flex min-w-0 flex-1 justify-center px-6 pb-10 pt-8 lg:items-center lg:pt-10">
+        <div className="rise w-full max-w-sm">
+          <Logo className="mb-8 text-3xl lg:mb-12" />
           {children}
         </div>
       </main>
-      <div className="sticky top-0 hidden h-dvh flex-1 items-center justify-center overflow-hidden bg-deep lg:flex">
-        <Vinyl url={null} className="w-[min(80%,75vh)]" />
+      <div className="turntable-light sticky top-0 hidden h-dvh flex-1 items-center justify-center overflow-hidden lg:flex">
+        <Turntable playing={busy} steps={typed} className="w-[min(74%,72vh)]" />
       </div>
     </div>
   );
@@ -63,7 +66,7 @@ function PasswordField({ hint, ...input }: { hint?: string } & InputHTMLAttribut
 
 function Submit({ busy, busyLabel, children }: { busy: boolean; busyLabel: string; children: ReactNode }) {
   return (
-    <button type="submit" className="btn btn-primary min-h-12 w-full text-base" disabled={busy}>
+    <button type="submit" className="btn btn-play min-h-12 w-full text-base" disabled={busy}>
       {busy ? (
         <>
           <LoaderCircle size={18} className="animate-spin" aria-hidden /> {busyLabel}
@@ -77,7 +80,7 @@ function Submit({ busy, busyLabel, children }: { busy: boolean; busyLabel: strin
 
 const Problem = ({ text }: { text: string | null }) =>
   text && (
-    <p role="alert" className="text-sm text-alert">
+    <p role="alert" className="skip text-sm text-alert">
       {text}
     </p>
   );
@@ -106,7 +109,7 @@ function Waiting() {
   return <Frame>{configError && <Failure error={new Error(configError)} retry={loadConfig} />}</Frame>;
 }
 
-const linkClass = 'font-semibold text-accent underline-offset-4 hover:underline';
+const linkClass = 'font-semibold text-chalk underline underline-offset-4';
 
 export function LoginPage() {
   const { signedOut, accounts, signIn, enter } = useAuth();
@@ -117,7 +120,7 @@ export function LoginPage() {
   if (accounts === null) return <Waiting />;
   if (!signedOut) return <Navigate to={rememberedPath()} replace />;
   return (
-    <Frame>
+    <Frame busy={busy} typed={email.length + password.length}>
       <h1 className="page-title">{accounts ? 'Anmelden' : 'Willkommen zurück'}</h1>
       {accounts && <p className="mt-3 text-mist">Mit deinem Dulidan-Konto, es gilt für alle Dulidan-Apps.</p>}
       <form onSubmit={submit} className="mt-8 space-y-5">
@@ -187,7 +190,7 @@ export function RegisterPage() {
     );
   }
   return (
-    <Frame>
+    <Frame busy={busy} typed={name.length + email.length + password.length}>
       <h1 className="page-title">Konto erstellen</h1>
       <p className="mt-3 text-mist">Ein Dulidan-Konto für alle Dulidan-Apps.</p>
       <form onSubmit={submit} className="mt-8 space-y-5">

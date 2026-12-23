@@ -15,7 +15,7 @@
     @apply font-display;
   }
   :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-accent;
+    @apply outline outline-2 outline-offset-2 outline-chalk;
   }
   dialog::backdrop {
     background: rgb(8 5 14 / 0.75);
@@ -27,13 +27,17 @@
     @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-semibold transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-primary {
+    @apply border-chalk bg-chalk text-ink hover:border-white hover:bg-white;
+  }
+  /* The brand colour belongs to the logo and to starting music, nothing else. */
+  .btn-play {
     @apply border-accent bg-accent text-ink hover:border-glow hover:bg-glow;
   }
   .icon-btn {
     @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-mist transition-colors hover:bg-raised hover:text-chalk disabled:pointer-events-none disabled:opacity-40;
   }
   .field {
-    @apply min-h-11 w-full rounded-lg border border-line bg-ink px-3 text-base text-chalk placeholder:text-mist/70 focus:border-accent focus:outline-none;
+    @apply min-h-11 w-full rounded-lg border border-line bg-ink px-3 text-base text-chalk placeholder:text-mist/70 focus:border-chalk focus:outline-none;
   }
   .page-title {
     @apply break-words text-4xl font-extrabold leading-none tracking-tight sm:text-5xl;
@@ -83,9 +87,23 @@
   background: #f6f3fa;
 }
 
+/* The cover, blurred beyond recognition, colours the player. Dark enough for text on a white one. */
+.backdrop {
+  filter: blur(48px) saturate(1.9) brightness(0.34);
+  animation: backdrop 0.8s ease-out;
+}
+@keyframes backdrop {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Grooves of the record, the paused state keeps its angle. */
-.vinyl {
+.vinyl,
+.vinyl-grooves {
   background: repeating-radial-gradient(circle, #120d19 0 3px, #3a3047 3px 4px);
+}
+.vinyl {
   animation: vinyl 8s linear infinite;
 }
 .vinyl[data-paused='true'] {
@@ -129,10 +147,141 @@
     transform: scaleY(1);
   }
 }
+
+/* --- Motion --- */
+
+/* The page opens as a growing circle, after the start animation and after signing in. */
+.revealing #root {
+  animation: reveal 0.65s cubic-bezier(0.7, 0, 0.2, 1) backwards;
+}
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at 50vw 50dvh);
+  }
+  to {
+    clip-path: circle(120vmax at 50vw 50dvh);
+  }
+}
+.page-in {
+  animation: rise 0.28s ease-out backwards;
+}
+.title-in {
+  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.rise > * {
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.rise > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+.rise > :nth-child(3) {
+  animation-delay: 0.14s;
+}
+.rise > :nth-child(n + 4) {
+  animation-delay: 0.2s;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.pop-in {
+  animation: pop-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+.new-cover {
+  animation: new-cover 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes new-cover {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-50deg);
+  }
+}
+.heartbeat {
+  animation: heartbeat 0.4s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+@keyframes heartbeat {
+  from {
+    transform: scale(0.5);
+  }
+}
+/* The large player on phones comes up from the small one. */
+.sheet {
+  animation: sheet 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.sheet[data-closing='true'] {
+  animation: sheet-out 0.24s ease-in forwards;
+}
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+.sleeve-record {
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (hover: hover) {
+  .group:hover .sleeve-record {
+    transform: translateY(-13%) rotate(70deg);
+  }
+}
+
+/* The record player of the login page. */
+.turntable-light {
+  background: radial-gradient(circle at 50% 45%, #4a1b78, #1f0d33 62%);
+}
+.turntable {
+  animation: turntable 1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.turntable .vinyl {
+  animation-duration: 1.8s;
+}
+@keyframes turntable {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    rotate: -140deg;
+  }
+}
+.tonearm {
+  transform-origin: 98px 8px;
+  transform: rotate(-30deg);
+  transition: transform 0.55s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.tonearm[data-down='true'] {
+  transform: rotate(0deg);
+}
+/* A wrong password makes the needle jump. */
+.skip {
+  animation: skip 0.35s ease-out;
+}
+@keyframes skip {
+  25% {
+    transform: translateX(-8px);
+  }
+  60% {
+    transform: translateX(6px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .bars span,
-  .vinyl {
-    animation: none;
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
 

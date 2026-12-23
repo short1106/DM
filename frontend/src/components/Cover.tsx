@@ -23,3 +23,13 @@ export function Cover({ url, className = '', round = false, placeholder = 'icon'
   }
   return <img src={url} alt="" loading="lazy" onError={() => setBroken(url)} className={`object-cover ${shape}`} />;
 }
+
+/** A sleeve inside a `group`: pointing at it lets the record look out. */
+export function PlaylistCover({ url }: { url: string | null | undefined }) {
+  return (
+    <span className="relative block">
+      <span aria-hidden className="sleeve-record vinyl-grooves absolute inset-[3%] rounded-full" />
+      <Cover url={url} className="relative aspect-square w-full" />
+    </span>
+  );
+}

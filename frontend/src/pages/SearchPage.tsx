@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlbumGrid, ArtistGrid } from '../components/Collection';
+import { Home } from '../components/Home';
 import { CardSkeleton, Empty, Failure, RowSkeleton } from '../components/Status';
 import { TrackList } from '../components/TrackRow';
 import { api } from '../lib/api';
@@ -74,6 +75,7 @@ export function SearchPage() {
     // Keep the old hits on screen while typing, but not across tabs.
     placeholderData: (previous) => (previous?.type === type ? previous : undefined),
   });
+  const searching = query.length > 1;
   const count = data ? data.tracks.length + data.albums.length + data.artists.length : 0;
 
   return (
@@ -93,30 +95,36 @@ export function SearchPage() {
           maxLength={200}
         />
       </div>
-      <div role="tablist" aria-label="Ergebnisse" className="mb-3 mt-4 flex gap-1 border-b border-line">
-        {TABS.map((tab) => (
-          <button
-            key={tab.type}
-            type="button"
-            role="tab"
-            aria-selected={tab.type === type}
-            onClick={() => setParams(query ? { q: query, typ: tab.type } : { typ: tab.type }, { replace: true })}
-            className={`-mb-px min-h-11 border-b-2 px-4 text-sm font-semibold ${
-              tab.type === type ? 'border-accent text-chalk' : 'border-transparent text-mist hover:text-chalk'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {searching && (
+        <div role="tablist" aria-label="Ergebnisse" className="mb-3 mt-4 flex gap-1 border-b border-line">
+          {TABS.map((tab) => (
+            <button
+              key={tab.type}
+              type="button"
+              role="tab"
+              aria-selected={tab.type === type}
+              onClick={() => setParams(query ? { q: query, typ: tab.type } : { typ: tab.type }, { replace: true })}
+              className={`-mb-px min-h-11 border-b-2 px-4 text-sm font-semibold ${
+                tab.type === type ? 'border-chalk text-chalk' : 'border-transparent text-mist hover:text-chalk'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
       {query.length > 1 && type === 'track' && count === 0 && !isFetching && !error && data ? (
         <p>Im Katalog gibt es nichts zu „{query}“.</p>
       ) : query.length < 2 ? (
-        <Empty title="Was möchtest du hören?">Tippe los, die Ergebnisse erscheinen sofort.</Empty>
+        <Home />
       ) : error ? (
         <Failure error={error} retry={refetch} />
       ) : !data ? (
-        type === 'track' ? <RowSkeleton /> : <CardSkeleton />
+        type === 'track' ? (
+          <RowSkeleton />
+        ) : (
+          <CardSkeleton />
+        )
       ) : count === 0 && !isFetching ? (
         <Empty title={`Keine Treffer für „${query}“`}>Prüfe die Schreibweise oder wechsle den Reiter.</Empty>
       ) : (

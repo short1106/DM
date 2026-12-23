@@ -19,6 +19,7 @@ interface HeaderProps {
   actions?: ReactNode;
 }
 
+/** On wide screens the record next to it is the one large picture, so the cover stays small. */
 export function CollectionHeader({ title, cover, round, tracks, isPlaylist, children, actions }: HeaderProps) {
   const playShuffled = () => {
     const player = usePlayer.getState();
@@ -26,15 +27,15 @@ export function CollectionHeader({ title, cover, round, tracks, isPlaylist, chil
     player.playTracks(tracks);
   };
   return (
-    <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end">
-      <Cover url={cover} round={round} className="h-36 w-36 sm:h-48 sm:w-48 lg:h-36 lg:w-36 xl:h-48 xl:w-48" />
+    <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end lg:items-center">
+      <Cover url={cover} round={round} className="h-36 w-36 sm:h-48 sm:w-48 lg:h-32 lg:w-32" />
       <div className="min-w-0 flex-1">
         <h1 className="hyphens-auto break-words text-4xl font-extrabold leading-none tracking-tight sm:text-5xl lg:text-4xl xl:text-6xl">{title}</h1>
         <div className="mt-2 text-mist">{children}</div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="btn btn-primary min-h-12 px-6 text-base"
+            className="btn btn-play min-h-12 px-6 text-base"
             disabled={!tracks.length}
             onClick={() => usePlayer.getState().playTracks(tracks, usePlayer.getState().shuffle ? undefined : 0)}
           >
@@ -84,8 +85,8 @@ export function CollectionHeader({ title, cover, round, tracks, isPlaylist, chil
 
 export function HeaderSkeleton() {
   return (
-    <div className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end">
-      <div className="skeleton h-36 w-36 sm:h-48 sm:w-48 lg:h-36 lg:w-36 xl:h-48 xl:w-48" />
+    <div className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end lg:items-center">
+      <div className="skeleton h-36 w-36 sm:h-48 sm:w-48 lg:h-32 lg:w-32" />
       <div className="flex-1 space-y-3">
         <div className="skeleton h-9 w-2/3" />
         <div className="skeleton h-4 w-1/3" />
@@ -101,7 +102,7 @@ export function AlbumGrid({ albums }: { albums: Album[] }) {
       {albums.map((album) => (
         <Link key={album.id} to={`/album/${album.id}`} className="group min-w-0">
           <Cover url={album.cover_url} className="aspect-square w-full" />
-          <span className="mt-2 block truncate font-medium group-hover:text-accent">{album.name}</span>
+          <span className="mt-2 block truncate font-medium group-hover:underline">{album.name}</span>
           <span className="block truncate text-sm text-mist">
             {[album.release_date.slice(0, 4), album.artist].filter(Boolean).join(' · ')}
           </span>
@@ -117,7 +118,7 @@ export function ArtistGrid({ artists }: { artists: Artist[] }) {
       {artists.map((artist) => (
         <Link key={artist.id} to={`/interpret/${artist.id}`} className="group min-w-0 text-center">
           <Cover url={artist.image_url} round className="aspect-square w-full" />
-          <span className="mt-2 block truncate font-medium group-hover:text-accent">{artist.name}</span>
+          <span className="mt-2 block truncate font-medium group-hover:underline">{artist.name}</span>
         </Link>
       ))}
     </div>

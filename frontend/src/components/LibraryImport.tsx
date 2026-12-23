@@ -34,7 +34,7 @@ function ChooseFile() {
           <strong className="block">Sofort, mit Exportify</strong>
           <span className="text-mist">
             Öffne{' '}
-            <a href="https://exportify.app" target="_blank" rel="noreferrer" className="text-accent underline">
+            <a href="https://exportify.app" target="_blank" rel="noreferrer" className="text-chalk underline">
               exportify.app
             </a>
             , melde dich mit Spotify an und tippe auf „Export All“ oder bei einer Playlist auf „Export“.
@@ -48,7 +48,7 @@ function ChooseFile() {
               href="https://www.spotify.com/account/privacy/"
               target="_blank"
               rel="noreferrer"
-              className="text-accent underline"
+              className="text-chalk underline"
             >
               Datenschutz in deinem Spotify-Konto
             </a>{' '}
@@ -98,7 +98,7 @@ function ChooseLists({ offer }: { offer: Import }) {
         <p className="text-sm text-mist">Was soll übernommen werden?</p>
         <button
           type="button"
-          className="text-sm text-accent underline"
+          className="text-sm text-chalk underline"
           onClick={() => setSkipped(chosen.length ? new Set(offer.lists.keys()) : new Set())}
         >
           {chosen.length ? 'Keine' : 'Alle'}
@@ -110,12 +110,12 @@ function ChooseLists({ offer }: { offer: Import }) {
             <label className="flex cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-raised">
               <input
                 type="checkbox"
-                className="h-5 w-5 shrink-0 accent-accent"
+                className="h-5 w-5 shrink-0 accent-chalk"
                 checked={!skipped.has(index)}
                 onChange={() => toggle(index)}
               />
               {list.is_favorites ? (
-                <Heart size={18} aria-hidden className="shrink-0 text-accent" />
+                <Heart size={18} aria-hidden className="shrink-0 text-chalk" />
               ) : (
                 <ListMusic size={18} aria-hidden className="shrink-0 text-mist" />
               )}
@@ -149,7 +149,7 @@ function Progress({ job }: { job: Import }) {
       <p className="mb-2 text-sm" role="status">
         {job.done} von {job.total} Titeln übernommen
       </p>
-      <progress className="h-2 w-full accent-accent" max={job.total} value={job.done} aria-label="Fortschritt" />
+      <progress className="h-2 w-full accent-chalk" max={job.total} value={job.done} aria-label="Fortschritt" />
       <p className="my-3 text-sm text-mist">
         Du kannst dieses Fenster schließen und weiter Musik hören, der Import läuft auf dem Server.
       </p>

@@ -103,7 +103,7 @@ function Session({ jam }: { jam: Jam }) {
     <div className="max-w-xl">
       <h1 className="page-title">Jam läuft</h1>
       <p className="mt-3 text-mist">Schick den Link an alle, die mithören sollen. Sie brauchen ein Konto auf diesem Server.</p>
-      <p className="mt-5 font-display text-4xl font-bold tracking-widest text-accent">{jam.code}</p>
+      <p className="mt-5 font-display text-4xl font-bold tracking-widest">{jam.code}</p>
       <p className="mt-1 select-all break-all text-sm text-mist">{link}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {'share' in navigator && (
@@ -126,7 +126,7 @@ function Session({ jam }: { jam: Jam }) {
         {jam.members.map((member, index) => (
           <li key={index} className="flex min-h-12 items-center gap-3">
             {member.is_host ? (
-              <Crown size={18} className="text-accent" aria-label="Hat den Jam gestartet" />
+              <Crown size={18} className="text-chalk" aria-label="Hat den Jam gestartet" />
             ) : (
               <User size={18} className="text-mist" aria-hidden />
             )}
@@ -142,7 +142,7 @@ function Session({ jam }: { jam: Jam }) {
         <label className="mt-5 flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-accent"
+            className="h-5 w-5 accent-chalk"
             checked={change.isPending ? change.variables : jam.guests_control}
             disabled={change.isPending}
             onChange={(event) => change.mutate(event.target.checked)}

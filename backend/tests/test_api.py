@@ -186,3 +186,11 @@ def test_user_agents():
     assert choose_format(SAFARI, "auto").name == "aac"
     assert choose_format("Gecko/20100101 Firefox/140.0", "auto").name == "opus"
     assert choose_format(CHROME, "aac").name == "aac"
+
+
+def test_history_has_every_track_once_newest_first(client, tracks):
+    assert client.get("/api/history").json() == []
+    first, second = tracks[0]["id"], tracks[1]["id"]
+    for track_id in (first, second, first):
+        assert client.get(f"/api/stream/{track_id}").status_code == 200
+    assert [track["id"] for track in client.get("/api/history").json()] == [first, second]

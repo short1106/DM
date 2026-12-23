@@ -63,7 +63,7 @@ export function Menu({ anchor, onClose, children }: Props) {
       role="menu"
       style={position}
       onKeyDown={onKeyDown}
-      className="fixed z-40 max-h-[60dvh] w-60 overflow-y-auto rounded-xl border border-line bg-panel p-1 shadow-xl"
+      className="pop-in fixed z-40 max-h-[60dvh] w-60 overflow-y-auto rounded-xl border border-line bg-panel p-1 shadow-xl"
     >
       {children}
     </div>,
