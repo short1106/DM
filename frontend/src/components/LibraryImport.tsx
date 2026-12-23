@@ -147,7 +147,7 @@ function Progress({ job }: { job: Import }) {
   return (
     <>
       <p className="mb-2 text-sm" role="status">
-        {job.done} von {job.total} Titeln geprüft, {job.found} gefunden
+        {job.done} von {job.total} Titeln übernommen
       </p>
       <progress className="h-2 w-full accent-chalk" max={job.total} value={job.done} aria-label="Fortschritt" />
       <p className="my-3 text-sm text-mist">
@@ -170,15 +170,18 @@ function Result({ job }: { job: Import }) {
         </p>
       )}
       <p className="text-sm">
-        {job.found} von {job.total} Titeln gefunden.
+        {job.done} von {job.total} Titeln übernommen.
         {job.favorites > 0 && ` ${countTracks(job.favorites)} in deinen Lieblingssongs.`}
-        {job.playlists > 0 && ` ${job.playlists === 1 ? 'Eine Playlist' : `${job.playlists} Playlists`} angelegt.`}
+        {job.playlists > 0 && ` ${job.playlists === 1 ? 'Eine Playlist' : `${job.playlists} Playlists`} angelegt oder ergänzt.`}
       </p>
-      {job.missing.length > 0 && (
+      {job.uncatalogued.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer">Nicht gefunden: {countTracks(job.missing.length)}</summary>
+          <summary className="cursor-pointer">Nicht im Katalog: {countTracks(job.uncatalogued.length)}</summary>
+          <p className="mt-2 text-mist">
+            Sie sind trotzdem dabei und werden beim Abspielen auf YouTube und SoundCloud gesucht.
+          </p>
           <ul className="mt-2 max-h-52 space-y-1 overflow-y-auto text-mist">
-            {job.missing.map((title, index) => (
+            {job.uncatalogued.map((title, index) => (
               <li key={index}>{title}</li>
             ))}
           </ul>

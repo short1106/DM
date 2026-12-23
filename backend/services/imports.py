@@ -5,6 +5,7 @@ is. Jobs live in memory. Every list is stored as soon as it is complete, a resta
 ones that are not.
 """
 
+import hashlib
 import logging
 import re
 import threading
@@ -16,10 +17,10 @@ from dataclasses import dataclass, field
 from backend.db import session_scope
 from backend.errors import AppError, Conflict, Invalid, NotFound
 from backend.metadata import Catalog, TrackMeta
-from backend.models import Playlist
+from backend.metadata.base import FILE_SOURCE
 from backend.services.library import upsert_tracks
 from backend.services.library_files import Entry, TrackList
-from backend.services.playlists import add_favorites, append_tracks
+from backend.services.playlists import add_favorites, fill_playlist
 from backend.services.resolver import normalize
 
 log = logging.getLogger(__name__)
@@ -86,7 +87,9 @@ def find_track(catalog: Catalog, entry: Entry) -> TrackMeta | None:
     artist = entry.artists[0]
     title = _REMASTER.sub("", _FEATURING.sub("", entry.title)).strip()
     queries = dict.fromkeys(
-        f"{artist} {text}"[:200] for text in (title, _ADDITION.sub("", title)) if text.strip()
+        text[:200]
+        for text in (f"{artist} {title}", f"{artist} {_ADDITION.sub('', title)}", title)
+        if text.strip()
     )
     best: tuple[float, TrackMeta] | None = None
     for query in queries:
@@ -97,6 +100,21 @@ def find_track(catalog: Catalog, entry: Entry) -> TrackMeta | None:
         if best and best[0] >= 1:
             break
     return best[1] if best and best[0] >= ACCEPT else None
+
+
+def _from_file(entry: Entry) -> TrackMeta:
+    """The track as the file describes it. Playing it searches YouTube and SoundCloud as usual."""
+    key = "\n".join((normalize(entry.title), normalize(entry.artists[0]), normalize(entry.album)))
+    return TrackMeta(
+        source="spotify" if entry.spotify_id else FILE_SOURCE,
+        source_id=entry.spotify_id or hashlib.sha256(key.encode()).hexdigest()[:32],
+        title=entry.title,
+        # The last name is the complete text of the file.
+        artist=", ".join(name.strip() for name in entry.artists[-1].split(";") if name.strip()),
+        album=entry.album,
+        duration_ms=entry.duration_ms or 0,
+        isrc=entry.isrc if entry.isrc and _ISRC.fullmatch(entry.isrc) else None,
+    )
 
 
 # --- Jobs -------------------------------------------------------------------------------------
@@ -115,8 +133,9 @@ class ImportJob:
     state: str = "ready"
     total: int = 0
     done: int = 0
-    found: int = 0
-    missing: list[str] = field(default_factory=list)
+    # Taken over with the details from the file.
+    uncatalogued: list[str] = field(default_factory=list)
+    filled: set[int] = field(default_factory=set)
     playlists: int = 0
     favorites: int = 0
     error: str | None = None
@@ -208,23 +227,18 @@ class ImportService:
                 raise _Cancelled
             if entry not in known:
                 known[entry] = self._look_up(job, entry, catalog)
-            if meta := known[entry]:
-                metas.append(meta)
-                job.found += 1
-            else:
-                job.missing.append(f"{entry.artists[0]} – {entry.title}")
+            meta = known[entry]
+            if meta is None:
+                job.uncatalogued.append(f"{entry.artists[0]} – {entry.title}")
+            metas.append(meta or _from_file(entry))
             job.done += 1
-        if not metas:
-            return
         with session_scope() as db:
             ids = [track.id for track in upsert_tracks(db, metas)]
             if tracks.is_favorites:
                 add_favorites(db, job.user_id, ids)
             else:
-                playlist = Playlist(user_id=job.user_id, name=tracks.name[:200])
-                db.add(playlist)
-                db.flush()
-                append_tracks(db, playlist, ids)
+                playlist = fill_playlist(db, job.user_id, tracks.name[:200], ids, job.filled)
+                job.filled.add(playlist.id)
         if tracks.is_favorites:
             job.favorites += len(set(ids))
         else:

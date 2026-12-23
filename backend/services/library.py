@@ -63,7 +63,10 @@ def upsert_tracks(db: Session, items: list[TrackMeta]) -> list[Track]:
                     "title": new.title,
                     "artist": new.artist,
                     "album": new.album,
-                    "duration_ms": new.duration_ms,
+                    # Zero means unknown.
+                    "duration_ms": func.coalesce(
+                        func.nullif(new.duration_ms, 0), Track.duration_ms
+                    ),
                     "cover_url": func.coalesce(new.cover_url, Track.cover_url),
                 },
             )

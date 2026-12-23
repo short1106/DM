@@ -64,6 +64,10 @@ class NetworkSettings:
         return replace(self, cookies_browser="") if refresh and self.cookies_path else self
 
 
+def thumbnail_url(video_id: str) -> str:
+    return f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg"
+
+
 @dataclass(frozen=True)
 class Video:
     id: str
@@ -75,7 +79,7 @@ class Video:
 
     @property
     def thumbnail_url(self) -> str:
-        return f"https://i.ytimg.com/vi/{self.id}/mqdefault.jpg"
+        return thumbnail_url(self.id)
 
 
 class TokenService:

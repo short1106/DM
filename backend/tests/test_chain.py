@@ -7,7 +7,10 @@ import pytest
 from yt_dlp.utils import DownloadError
 
 from backend.audio import sources
+from backend.db import session_scope
+from backend.metadata import TrackMeta
 from backend.services import audio, health, resolver, youtube
+from backend.services.library import upsert_tracks
 from backend.services.youtube import NetworkSettings, Video
 from backend.tests.fakes import SECONDS, video_id
 
@@ -16,7 +19,11 @@ from backend.tests.fakes import SECONDS, video_id
 def chain(client, environment, audio_url, tmp_path_factory):
     """Both sources offer every track. Tests change `files`, `hits` or raise errors."""
     folder = tmp_path_factory.mktemp("variants")
-    for name, seconds, bitrate in (("short", 12, "160k"), ("poor", SECONDS, "48k")):
+    for name, seconds, bitrate in (
+        ("short", 12, "160k"),
+        ("long", SECONDS + 8, "160k"),
+        ("poor", SECONDS, "48k"),
+    ):
         command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=duration={seconds}"]
         command += ["-ac", "2", "-c:a", "libopus", "-b:a", bitrate, "-vbr", "off"]
         subprocess.run([*command, str(folder / f"{name}.webm")], check=True)
@@ -26,6 +33,7 @@ def chain(client, environment, audio_url, tmp_path_factory):
         hits = {name: [("Testband", SECONDS)] for name in ("youtube", "soundcloud")}
         searches: list[str] = []
         short = (folder / "short.webm").as_uri()
+        long = (folder / "long.webm").as_uri()
         poor = (folder / "poor.webm").as_uri()
 
     state = Chain()
@@ -97,6 +105,27 @@ def test_listing_that_fails_the_gate_is_not_downloaded(client, chain, tracks, li
 def test_next_candidate_is_used_before_the_next_source(client, chain, tracks):
     chain.hits["youtube"] = [("Somebody", SECONDS), ("Testband", SECONDS)]
     assert play(client, tracks[0])[1]["youtube_id"] == video_id(1)
+
+
+def test_closest_version_is_used_when_no_source_has_an_exact_one(client, chain, tracks):
+    # Longer than the catalogue says, and the file is as long as the listing promises.
+    chain.hits = {"youtube": [("Testband", SECONDS + 8)], "soundcloud": []}
+    chain.files["youtube"] = chain.long
+    response, track = play(client, tracks[0])
+    assert response.status_code == 200
+    assert track["resolve_state"] == "ok" and track["youtube_id"] == video_id(0)
+    assert chain.searches.index("soundcloud") < len(chain.searches) - 1
+
+
+def test_track_without_a_length_learns_it(client, chain):
+    with session_scope() as db:
+        meta = TrackMeta("file", "abc", "Lied 1", "Testband", "", 0)
+        track_id = upsert_tracks(db, [meta])[0].id
+    response, track = play(client, {"id": track_id})
+    assert response.status_code == 200
+    assert track["duration_ms"] == SECONDS * 1000 and track["cover_url"]
+    with session_scope() as db:
+        assert upsert_tracks(db, [meta])[0].duration_ms == SECONDS * 1000
 
 
 def test_exhausted_chain_fails_for_good(client, chain, tracks):

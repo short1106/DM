@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -11,12 +12,20 @@ ACCEPT_SCORE = 55
 CANDIDATE_COUNT = 5
 # For the second search, when the first one found nothing suitable.
 WIDE_COUNT = 15
+# For tracks whose length is unknown, so that a full album does not pass as a song.
+MAX_SONG_SECONDS = 15 * 60
 
 _FEATURING = re.compile(r"[(\[]\s*(?:feat|ft|featuring|with)\b.*?[)\]]", re.IGNORECASE)
 _VARIANT = re.compile(
     r"\b(live|cover|remix|karaoke|instrumental|nightcore|sped up|slowed|8d|tribute|reaction"
-    r"|acoustic|piano|mashup|bass boosted|type beat)\b"
+    r"|acoustic|piano|mashup|bootleg|medley|bass boosted|type beat)\b"
 )
+# These are other songs or productions, while a live recording still is the same song.
+_OTHER_SONG = re.compile(
+    r"\b(cover|remix|karaoke|instrumental|nightcore|sped up|slowed|8d|tribute|reaction"
+    r"|piano|mashup|bootleg|medley|bass boosted|type beat|full album|tutorial|lesson)\b"
+)
+_ADDITION = re.compile(r"\s*[(\[][^)\]]*[)\]]|\s+-\s+.*$")
 
 
 class Searchable(Protocol):
@@ -69,15 +78,20 @@ def channel_matches_artist(channel: str, artist: str) -> bool:
 def score_video(track: Searchable, video: Video) -> float | None:
     if not video.duration_s:
         return None
-    deviation = abs(video.duration_s - track.duration_ms / 1000)
-    if deviation > 10:
-        return None
-
     score = 0.0
-    if deviation <= 2:
+    if track.duration_ms:
+        deviation = abs(video.duration_s - track.duration_ms / 1000)
+        if deviation > 10:
+            return None
+        if deviation <= 2:
+            score += 40
+        elif deviation <= 5:
+            score += 20
+    elif video.duration_s <= MAX_SONG_SECONDS:
+        # Nothing to compare with, so title and artist have to decide.
         score += 40
-    elif deviation <= 5:
-        score += 20
+    else:
+        return None
 
     if channel_matches_artist(video.channel, track.artist):
         score += 30
@@ -125,6 +139,53 @@ def find_sounds(track: Searchable, network: NetworkSettings) -> list[Candidate]:
     sounds = search_sounds(f"{track.artist} {track.title}", WIDE_COUNT, network)
     candidates = [Candidate(sound, score_video(track, sound), False) for sound in sounds]
     return sorted(candidates, key=lambda c: c.rank, reverse=True)
+
+
+def loose_score(track: Searchable, video: Video) -> float | None:
+    """Rate a recording when none fits exactly. Always below `ACCEPT_SCORE`.
+
+    It has to be the same song by the same artist, but may be a music video with an intro, a
+    different cut or a live recording.
+    """
+    if not video.duration_s:
+        return None
+    title = _ADDITION.sub("", track.title).strip() or track.title
+    video_title = normalize(video.title)
+    wanted = set(normalize(title).split())
+    if not wanted or len(wanted & set(video_title.split())) / len(wanted) < 0.75:
+        return None
+    by_artist = channel_matches_artist(video.channel, track.artist)
+    if not by_artist and not channel_matches_artist(video.title, track.artist):
+        return None
+    full_title = normalize(track.title)
+    if set(_OTHER_SONG.findall(video_title)) != set(_OTHER_SONG.findall(full_title)):
+        return None
+
+    # Whatever else differs, a studio recording from the artist beats uploads by others.
+    score = 54.0 if by_artist else 36.0
+    if bool(_VARIANT.search(video_title)) != bool(_VARIANT.search(full_title)):
+        score -= 20
+    seconds = track.duration_ms / 1000
+    if not seconds:
+        return score if video.duration_s <= MAX_SONG_SECONDS else None
+    if not 0.6 * seconds <= video.duration_s <= 2 * seconds + 60:
+        return None
+    return round(score - min(15, abs(video.duration_s - seconds) / 4), 1)
+
+
+def find_loose(
+    track: Searchable, search: Callable[[str], list[Video]], known: list[Candidate]
+) -> list[Candidate]:
+    """Last resort: search more widely and take what `loose_score` lets through, best first."""
+    artist = track.artist.split(", ")[0]
+    videos = {candidate.video.id: candidate.video for candidate in known}
+    titles = (_FEATURING.sub("", track.title).strip(), _ADDITION.sub("", track.title).strip())
+    for title in dict.fromkeys(title for title in titles if title):
+        for video in search(f"{artist} {title}"):
+            videos[video.id] = video
+    scored = ((video, loose_score(track, video)) for video in videos.values())
+    candidates = [Candidate(video, score, False) for video, score in scored if score is not None]
+    return sorted(candidates, key=lambda c: c.score or 0, reverse=True)
 
 
 def best_match(candidates: list[Candidate]) -> Candidate | None:

@@ -2,7 +2,7 @@ import pytest
 
 from backend.models import Track
 from backend.services import resolver
-from backend.services.resolver import score_video
+from backend.services.resolver import ACCEPT_SCORE, loose_score, score_video
 from backend.services.youtube import NetworkSettings, Video
 
 
@@ -56,3 +56,29 @@ def test_isrc_hit_wins_only_when_acceptable(monkeypatch):
     assert resolver.best_match(find()).video is better
     results["name"] = []
     assert resolver.best_match(find()) is None
+
+
+@pytest.mark.parametrize(
+    ("video", "accepted"),
+    [
+        (Video("x", "Adele - Hello (Official Music Video)", "AdeleVEVO", 367), True),
+        (Video("x", "Adele - Hello (Lyrics)", "Fan", 320), True),
+        (Video("x", "Adele - Hello (Live at the BBC)", "BBC", 340), True),
+        (Video("x", "Hello", "Fan", 295), False),
+        (Video("x", "Adele - Hello (Karaoke)", "Fan", 295), False),
+        (Video("x", "Adele - Hello (Remix)", "Fan", 295), False),
+        (Video("x", "Adele - Skyfall", "Adele", 295), False),
+        (Video("x", "Adele - Hello", "Adele", 40), False),
+        (Video("x", "Adele - Hello 10 hours", "Fan", 36000), False),
+    ],
+)
+def test_loose_scoring(video, accepted):
+    score = loose_score(track(), video)
+    assert (score is not None) == accepted
+    assert score is None or 0 < score < ACCEPT_SCORE
+
+
+def test_unknown_length():
+    unknown = track(seconds=0)
+    assert score_video(unknown, Video("x", "Hello", "Adele - Topic", 295)) == 100
+    assert score_video(unknown, Video("x", "Hello", "Adele - Topic", 3600)) is None

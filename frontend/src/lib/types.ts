@@ -132,8 +132,7 @@ export interface LibraryImport {
   lists: { name: string; is_favorites: boolean; count: number }[];
   total: number;
   done: number;
-  found: number;
-  missing: string[];
+  uncatalogued: string[];
   playlists: number;
   favorites: number;
   error: string | null;

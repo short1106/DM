@@ -23,8 +23,8 @@ from backend.services.library import (
 from backend.services.playlists import (
     add_favorites,
     append_tracks,
-    favorite_ids,
     find_favorites,
+    track_ids_of,
 )
 from backend.services.ratelimit import playlist_limit
 
@@ -210,7 +210,7 @@ def import_playlist(reference: str, user: CurrentUser, db: Db, catalog: Metadata
 def _favorites_out(db: Session, playlist: Playlist | None) -> FavoritesOut:
     if playlist is None:
         return FavoritesOut(playlist_id=None, track_ids=[])
-    return FavoritesOut(playlist_id=playlist.id, track_ids=favorite_ids(db, playlist))
+    return FavoritesOut(playlist_id=playlist.id, track_ids=track_ids_of(db, playlist))
 
 
 @router.get("/favorites")

@@ -24,15 +24,47 @@ _threads = ThreadPoolExecutor(32, thread_name_prefix="yt-dlp")
 class _YtDlpSource:
     name: str
     _find: Callable[[TrackMeta, NetworkSettings], list[resolver.Candidate]]
+    _search: Callable[[str, int, NetworkSettings], list[youtube.Video]]
     _fetch: Callable[..., Path]
 
     def __init__(self, network: NetworkSettings, format_selector: str) -> None:
         self._network = network
         self._selector = format_selector
         self._candidates: list[resolver.Candidate] | None = None
+        self._loose: list[resolver.Candidate] | None = None
 
-    async def resolve(self, meta: TrackMeta, skip: frozenset[str] = frozenset()) -> ResolvedAudio:
+    def _resolved(self, candidate: resolver.Candidate) -> ResolvedAudio:
+        video = candidate.video
+        return ResolvedAudio(
+            source=self.name,
+            source_id=video.id,
+            uploader=video.channel,
+            title=video.title,
+            duration_ms=round(video.duration_s * 1000) if video.duration_s else None,
+            score=candidate.score,
+        )
+
+    async def _resolve_loosely(self, meta: TrackMeta, skip: frozenset[str]) -> ResolvedAudio:
+        if self._loose is None:
+
+            def search(query: str) -> list[youtube.Video]:
+                return type(self)._search(query, resolver.WIDE_COUNT, self._network)
+
+            loop = asyncio.get_running_loop()
+            self._loose = await loop.run_in_executor(
+                _threads, lambda: resolver.find_loose(meta, search, self._candidates or [])
+            )
+        for candidate in self._loose:
+            if candidate.video.id not in skip:
+                return self._resolved(candidate)
+        raise ResolveFailed(f"Auf {LABELS[self.name]} wurde keine passende Version gefunden.")
+
+    async def resolve(
+        self, meta: TrackMeta, skip: frozenset[str] = frozenset(), *, loose: bool = False
+    ) -> ResolvedAudio:
         """Return the best candidate that reaches the score and passes the quality gate."""
+        if loose:
+            return await self._resolve_loosely(meta, skip)
         if self._candidates is None:
             loop = asyncio.get_running_loop()
             self._candidates = await loop.run_in_executor(
@@ -46,15 +78,7 @@ class _YtDlpSource:
         rejection: QualityRejected | None = None
         # What the artist published comes first, exact uploads by others second.
         for candidate, allow_others in [(c, others) for others in (False, True) for c in accepted]:
-            video = candidate.video
-            resolved = ResolvedAudio(
-                source=self.name,
-                source_id=video.id,
-                uploader=video.channel,
-                title=video.title,
-                duration_ms=round(video.duration_s * 1000) if video.duration_s else None,
-                score=candidate.score,
-            )
+            resolved = self._resolved(candidate)
             try:
                 check_listing(meta, resolved, allow_others=allow_others)
                 return resolved
@@ -97,12 +121,14 @@ class _YtDlpSource:
 class YouTubeSource(_YtDlpSource):
     name = "youtube"
     _find = staticmethod(lambda meta, network: resolver.find_candidates(meta, network))
+    _search = staticmethod(lambda *args: resolver.search_videos(*args))
     _fetch = staticmethod(lambda *args: youtube.download_audio(*args))
 
 
 class SoundCloudSource(_YtDlpSource):
     name = "soundcloud"
     _find = staticmethod(lambda meta, network: resolver.find_sounds(meta, network))
+    _search = staticmethod(lambda *args: resolver.search_sounds(*args))
     _fetch = staticmethod(lambda *args: youtube.download_sound(*args))
 
 
