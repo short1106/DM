@@ -31,7 +31,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // Only needed for TV, and not without a connection.
+        // Only some stations need it, and not without a connection.
         globIgnores: ['**/hls-*.js'],
         navigateFallback: '/index.html',
         // API calls and audio always go to the server.

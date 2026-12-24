@@ -7,7 +7,7 @@ import { useWideScreen } from '../lib/useWideScreen';
 import { rememberPath } from '../lib/returnTo';
 import { resumeJam } from '../player/jam';
 import { CookieCheckButton, CookieLoginDialog } from './CookieLogin';
-import { useLive } from '../player/live';
+import { useRadio } from '../player/radio';
 import { usePlayer } from '../player/store';
 import { useShortcuts } from '../player/useShortcuts';
 import { Cover } from './Cover';
@@ -19,7 +19,7 @@ import { RadioDock, RadioPanel } from './RadioPlayer';
 const NAVIGATION = [
   { to: '/suche', label: 'Suche', icon: Search },
   { to: '/playlists', label: 'Playlists', icon: Library },
-  { to: '/live', label: 'Radio & TV', icon: AudioLines },
+  { to: '/radio', label: 'Radio', icon: AudioLines },
   { to: '/jam', label: 'Jam', icon: Radio },
   { to: '/warteschlange', label: 'Warteschlange', icon: ListMusic },
   { to: '/einstellungen', label: 'Einstellungen', icon: Settings },
@@ -192,7 +192,7 @@ export function Layout() {
   const { signedOut, needsInvite } = useAuth();
   const { pathname } = useLocation();
   const wide = useWideScreen();
-  const radio = useLive((s) => s.channel);
+  const radio = useRadio((s) => s.station);
   useShortcuts();
 
   useEffect(() => {
@@ -218,9 +218,9 @@ export function Layout() {
             <Outlet />
           </main>
         </div>
-        {wide && (radio ? <RadioPanel channel={radio} /> : <PlayerPanel />)}
+        {wide && (radio ? <RadioPanel station={radio} /> : <PlayerPanel />)}
       </div>
-      {!wide && (radio ? <RadioDock channel={radio} /> : <PlayerDock />)}
+      {!wide && (radio ? <RadioDock station={radio} /> : <PlayerDock />)}
       <BottomNavigation />
       <Dialogs />
     </div>

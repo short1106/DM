@@ -309,14 +309,10 @@ class ImportOut(BaseModel):
     error: str | None
 
 
-# --- Radio and TV -----------------------------------------------------------------------------
+# --- Radio ------------------------------------------------------------------------------------
 
 
-ChannelKind = Literal["radio", "tv"]
-
-
-class ChannelOut(Row):
-    kind: ChannelKind
+class StationOut(Row):
     id: str
     name: str
     country: str
@@ -326,8 +322,8 @@ class ChannelOut(Row):
     detail: str
 
 
-class ChannelPage(BaseModel):
-    channels: list[ChannelOut]
+class StationPage(BaseModel):
+    stations: list[StationOut]
     next_offset: int | None
 
 

@@ -135,10 +135,10 @@ class Play(Base):
     track: Mapped[Track] = relationship(lazy="joined")
 
 
-class SavedChannel(Base):
-    """A radio or TV channel that a user keeps, with everything needed to play it."""
+class SavedStation(Base):
+    """A radio station that a user keeps, with everything needed to play it."""
 
-    __tablename__ = "saved_channels"
+    __tablename__ = "saved_stations"
 
     user_id: Mapped[str] = mapped_column(
         Text,
@@ -147,8 +147,7 @@ class SavedChannel(Base):
         default=LOCAL_USER_ID,
         server_default=LOCAL_USER_ID,
     )
-    kind: Mapped[str] = mapped_column(Text, primary_key=True)
-    channel_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    station_id: Mapped[str] = mapped_column(Text, primary_key=True)
     name: Mapped[str] = mapped_column(Text)
     details: Mapped[dict[str, Any]] = mapped_column(JSON)
 

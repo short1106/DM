@@ -15,7 +15,7 @@ from backend.auth import CurrentUser
 from backend.errors import RateLimited
 
 WINDOW_SECONDS = 60
-LIMITS = {"search": 30, "stream": 20, "playlist": 60, "jam": 120, "live": 60}
+LIMITS = {"search": 30, "stream": 20, "playlist": 60, "jam": 120, "radio": 60}
 
 
 class RateLimiter:
@@ -70,4 +70,4 @@ def _limit(bucket: str):
 search_limit = _limit("search")
 playlist_limit = _limit("playlist")
 jam_limit = _limit("jam")
-live_limit = _limit("live")
+radio_limit = _limit("radio")

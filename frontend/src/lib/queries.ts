@@ -1,7 +1,7 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from './api';
 import { toast } from './toast';
-import type { Channel, ChannelKind, ChannelPage, Favorites, LibraryImport, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Track } from './types';
+import type { Favorites, LibraryImport, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Station, StationPage, Track } from './types';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,7 +25,7 @@ export const keys = {
   sources: ['sources'] as const,
   history: ['history'] as const,
   libraryImport: ['library-import'] as const,
-  savedChannels: ['live', 'saved'] as const,
+  savedStations: ['radio', 'saved'] as const,
   candidates: (id: number) => ['candidates', id] as const,
 };
 
@@ -103,11 +103,11 @@ export const useImportPlaylist = () =>
     onSuccess: storePlaylist,
   });
 
-// --- Radio and TV ---
+// --- Radio ---
 
-export const useChannels = (kind: ChannelKind, query: string, country: string) =>
+export const useStations = (query: string, country: string) =>
   useInfiniteQuery({
-    queryKey: ['live', kind, query, country],
+    queryKey: ['radio', query, country],
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({
         q: query,
@@ -116,37 +116,35 @@ export const useChannels = (kind: ChannelKind, query: string, country: string) =
         // The browser refuses plain http inside a page that was opened with https.
         secure: String(window.location.protocol === 'https:'),
       });
-      return api.get<ChannelPage>(`/live/${kind}?${params}`, signal);
+      return api.get<StationPage>(`/radio/stations?${params}`, signal);
     },
     initialPageParam: 0,
     getNextPageParam: (page) => page.next_offset,
   });
 
-export const useCountries = (kind: ChannelKind) =>
+export const useCountries = () =>
   useQuery({
-    queryKey: ['live', kind, 'countries'],
-    queryFn: ({ signal }) => api.get<{ code: string; count: number }[]>(`/live/${kind}/countries`, signal),
+    queryKey: ['radio', 'countries'],
+    queryFn: ({ signal }) => api.get<{ code: string; count: number }[]>('/radio/countries', signal),
     staleTime: Infinity,
   });
 
-export const useSavedChannels = () =>
+export const useSavedStations = () =>
   useQuery({
-    queryKey: keys.savedChannels,
-    queryFn: ({ signal }) => api.get<Channel[]>('/live/saved', signal),
+    queryKey: keys.savedStations,
+    queryFn: ({ signal }) => api.get<Station[]>('/radio/saved', signal),
   });
 
-const sameChannel = (a: Channel, b: Channel) => a.kind === b.kind && a.id === b.id;
-
-export const useSaveChannel = () =>
+export const useSaveStation = () =>
   useMutation({
-    mutationFn: async ({ channel, saved }: { channel: Channel; saved: boolean }) => {
-      const path = `/live/saved/${channel.kind}/${encodeURIComponent(channel.id)}`;
+    mutationFn: async ({ station, saved }: { station: Station; saved: boolean }) => {
+      const path = `/radio/saved/${encodeURIComponent(station.id)}`;
       await (saved ? api.put(path) : api.delete(path));
     },
-    onMutate: ({ channel, saved }) =>
-      optimistic<Channel[]>(keys.savedChannels, (old) => {
-        const others = old.filter((entry) => !sameChannel(entry, channel));
-        return saved ? [...others, channel].sort((a, b) => a.name.localeCompare(b.name)) : others;
+    onMutate: ({ station, saved }) =>
+      optimistic<Station[]>(keys.savedStations, (old) => {
+        const others = old.filter((entry) => entry.id !== station.id);
+        return saved ? [...others, station].sort((a, b) => a.name.localeCompare(b.name)) : others;
       }),
     onError: (error, _change, undo) => rollback(error, undo),
   });

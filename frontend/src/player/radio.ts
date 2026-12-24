@@ -1,25 +1,22 @@
 import { create } from 'zustand';
 import { toast } from '../lib/toast';
-import type { Channel } from '../lib/types';
+import type { Station } from '../lib/types';
 import { usePlayer } from './store';
 import { openStreams } from './stream';
 
-interface LiveState {
-  /** The radio station in the player. TV plays on its page and only announces itself here. */
-  channel: Channel | null;
+interface RadioState {
+  /** The station in the player, in place of music. */
+  station: Station | null;
   playing: boolean;
   loading: boolean;
   error: string | null;
-  watching: boolean;
 
   /** Pauses music. Does nothing during a jam, whose music belongs to everybody. */
-  play: (channel: Channel) => void;
+  play: (station: Station) => void;
   resume: () => void;
   pause: () => void;
   toggle: () => void;
   stop: () => void;
-  /** Announce TV. Returns false when a jam is in the way. */
-  watch: (watching: boolean) => boolean;
 }
 
 const MAX_RECONNECTS = 5;
@@ -28,17 +25,17 @@ const RECONNECT_MS = 3000;
 const audio = new Audio();
 audio.volume = usePlayer.getState().volume;
 
-/** Music and live channels share the loudspeaker. */
+/** Music and radio share the loudspeaker. */
 function silenceMusic(): boolean {
   if (usePlayer.getState().jam) {
-    toast('Im Jam hört ihr gemeinsam. Verlasse ihn für Radio und TV.', 'error');
+    toast('Im Jam hört ihr gemeinsam. Verlasse ihn fürs Radio.', 'error');
     return false;
   }
   if (usePlayer.getState().playing) usePlayer.getState().pause();
   return true;
 }
 
-export const useLive = create<LiveState>((set, get) => {
+export const useRadio = create<RadioState>((set, get) => {
   let close: (() => void) | null = null;
   let timer = 0;
   let reconnects = 0;
@@ -51,13 +48,13 @@ export const useLive = create<LiveState>((set, get) => {
     close = null;
   };
 
-  const tune = (channel: Channel) => {
+  const tune = (station: Station) => {
     hangUp();
     set({ playing: true, loading: true, error: null });
-    close = openStreams(audio, channel.streams, channel.hls, {
+    close = openStreams(audio, station.streams, station.hls, {
       onFailed: () => {
         if (heard && reconnects++ < MAX_RECONNECTS) {
-          timer = window.setTimeout(() => tune(channel), RECONNECT_MS);
+          timer = window.setTimeout(() => tune(station), RECONNECT_MS);
           return;
         }
         hangUp();
@@ -78,8 +75,8 @@ export const useLive = create<LiveState>((set, get) => {
   audio.addEventListener('waiting', () => set({ loading: true }));
   audio.addEventListener('ended', () => {
     // Live streams do not end, so the connection broke.
-    const { channel, playing } = get();
-    if (channel && playing) tune(channel);
+    const { station, playing } = get();
+    if (station && playing) tune(station);
   });
   audio.addEventListener('pause', () => {
     // By the system, for example when headphones are unplugged.
@@ -87,22 +84,21 @@ export const useLive = create<LiveState>((set, get) => {
   });
 
   return {
-    channel: null,
+    station: null,
     playing: false,
     loading: false,
     error: null,
-    watching: false,
 
-    play: (channel) => {
+    play: (station) => {
       if (!silenceMusic()) return;
       heard = false;
       reconnects = 0;
-      set({ channel });
-      tune(channel);
+      set({ station });
+      tune(station);
     },
     resume: () => {
-      const { channel } = get();
-      if (channel && silenceMusic()) tune(channel);
+      const { station } = get();
+      if (station && silenceMusic()) tune(station);
     },
     // Ends the connection, going on later means what is on air then.
     pause: () => {
@@ -112,15 +108,7 @@ export const useLive = create<LiveState>((set, get) => {
     toggle: () => (get().playing ? get().pause() : get().resume()),
     stop: () => {
       hangUp();
-      set({ channel: null, playing: false, loading: false, error: null });
-    },
-    watch: (watching) => {
-      if (watching) {
-        if (!silenceMusic()) return false;
-        get().stop();
-      }
-      set({ watching });
-      return true;
+      set({ station: null, playing: false, loading: false, error: null });
     },
   };
 });
@@ -128,7 +116,5 @@ export const useLive = create<LiveState>((set, get) => {
 usePlayer.subscribe((state, before) => {
   audio.volume = state.volume;
   if (!state.playing || before.playing) return;
-  const live = useLive.getState();
-  if (live.channel) live.stop();
-  if (live.watching) live.watch(false);
+  if (useRadio.getState().station) useRadio.getState().stop();
 });

@@ -21,9 +21,9 @@ from backend.routers import (
     diagnostics,
     imports,
     jam,
-    live,
     playback,
     playlists,
+    radio,
 )
 from backend.services.accounts import ensure_local_user
 from backend.services.audio import close_audio, get_audio
@@ -72,7 +72,7 @@ for module in (
     playback,
     jam,
     imports,
-    live,
+    radio,
 ):
     app.include_router(module.router)
 if web_dir := get_config().web_dir:

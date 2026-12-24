@@ -138,10 +138,7 @@ export interface LibraryImport {
   error: string | null;
 }
 
-export type ChannelKind = 'radio' | 'tv';
-
-export interface Channel {
-  kind: ChannelKind;
+export interface Station {
   id: string;
   name: string;
   /** ISO 3166-1, empty if unknown. */
@@ -153,8 +150,8 @@ export interface Channel {
   detail: string;
 }
 
-export interface ChannelPage {
-  channels: Channel[];
+export interface StationPage {
+  stations: Station[];
   next_offset: number | null;
 }
 
