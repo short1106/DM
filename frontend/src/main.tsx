@@ -19,22 +19,29 @@ import { AdminPage } from './pages/AdminPage';
 import { AlbumPage, ArtistPage } from './pages/CatalogPages';
 import { InvitePage } from './pages/InvitePage';
 import { JamPage } from './pages/JamPage';
+import { LivePage } from './pages/LivePage';
 import { PlaylistPage, PlaylistsPage } from './pages/PlaylistPages';
 import { QueuePage } from './pages/QueuePage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { connectMediaSession } from './player/mediaSession';
+import { useLive } from './player/live';
 import { usePlayer } from './player/store';
 
 // Applying an update reloads the page, so wait until nothing is playing.
 const applyUpdate = registerSW({
   onNeedRefresh() {
-    if (!usePlayer.getState().playing) return void applyUpdate();
-    const unsubscribe = usePlayer.subscribe((state) => {
-      if (state.playing) return;
-      unsubscribe();
+    const busy = () => {
+      const { playing, watching } = useLive.getState();
+      return usePlayer.getState().playing || playing || watching;
+    };
+    if (!busy()) return void applyUpdate();
+    const check = () => {
+      if (busy()) return;
+      unsubscribe.forEach((stop) => stop());
       void applyUpdate();
-    });
+    };
+    const unsubscribe = [usePlayer.subscribe(check), useLive.subscribe(check)];
   },
 });
 connectMediaSession();
@@ -54,6 +61,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/interpret/:id" element={<ArtistPage />} />
               <Route path="/playlists" element={<PlaylistsPage />} />
               <Route path="/playlist/:id" element={<PlaylistPage />} />
+              <Route path="/live" element={<Navigate to="/live/radio" replace />} />
+              <Route path="/live/:kind" element={<LivePage />} />
               <Route path="/jam" element={<JamPage />} />
               <Route path="/jam/:code" element={<JamPage />} />
               <Route path="/warteschlange" element={<QueuePage />} />

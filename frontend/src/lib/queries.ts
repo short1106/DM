@@ -1,7 +1,7 @@
-import { QueryClient, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
+import { QueryClient, useInfiniteQuery, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from './api';
 import { toast } from './toast';
-import type { Favorites, LibraryImport, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Track } from './types';
+import type { Channel, ChannelKind, ChannelPage, Favorites, LibraryImport, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Track } from './types';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,6 +25,7 @@ export const keys = {
   sources: ['sources'] as const,
   history: ['history'] as const,
   libraryImport: ['library-import'] as const,
+  savedChannels: ['live', 'saved'] as const,
   candidates: (id: number) => ['candidates', id] as const,
 };
 
@@ -100,6 +101,54 @@ export const useImportPlaylist = () =>
     mutationFn: (reference: string) =>
       api.post<PlaylistDetail>(`/playlists/${encodeURIComponent(reference)}/import`),
     onSuccess: storePlaylist,
+  });
+
+// --- Radio and TV ---
+
+export const useChannels = (kind: ChannelKind, query: string, country: string) =>
+  useInfiniteQuery({
+    queryKey: ['live', kind, query, country],
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({
+        q: query,
+        country,
+        offset: String(pageParam),
+        // The browser refuses plain http inside a page that was opened with https.
+        secure: String(window.location.protocol === 'https:'),
+      });
+      return api.get<ChannelPage>(`/live/${kind}?${params}`, signal);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.next_offset,
+  });
+
+export const useCountries = (kind: ChannelKind) =>
+  useQuery({
+    queryKey: ['live', kind, 'countries'],
+    queryFn: ({ signal }) => api.get<{ code: string; count: number }[]>(`/live/${kind}/countries`, signal),
+    staleTime: Infinity,
+  });
+
+export const useSavedChannels = () =>
+  useQuery({
+    queryKey: keys.savedChannels,
+    queryFn: ({ signal }) => api.get<Channel[]>('/live/saved', signal),
+  });
+
+const sameChannel = (a: Channel, b: Channel) => a.kind === b.kind && a.id === b.id;
+
+export const useSaveChannel = () =>
+  useMutation({
+    mutationFn: async ({ channel, saved }: { channel: Channel; saved: boolean }) => {
+      const path = `/live/saved/${channel.kind}/${encodeURIComponent(channel.id)}`;
+      await (saved ? api.put(path) : api.delete(path));
+    },
+    onMutate: ({ channel, saved }) =>
+      optimistic<Channel[]>(keys.savedChannels, (old) => {
+        const others = old.filter((entry) => !sameChannel(entry, channel));
+        return saved ? [...others, channel].sort((a, b) => a.name.localeCompare(b.name)) : others;
+      }),
+    onError: (error, _change, undo) => rollback(error, undo),
   });
 
 // --- Import from a file ---

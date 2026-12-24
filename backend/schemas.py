@@ -309,6 +309,33 @@ class ImportOut(BaseModel):
     error: str | None
 
 
+# --- Radio and TV -----------------------------------------------------------------------------
+
+
+ChannelKind = Literal["radio", "tv"]
+
+
+class ChannelOut(Row):
+    kind: ChannelKind
+    id: str
+    name: str
+    country: str
+    logo_url: str | None
+    streams: list[str]
+    hls: bool
+    detail: str
+
+
+class ChannelPage(BaseModel):
+    channels: list[ChannelOut]
+    next_offset: int | None
+
+
+class CountryOut(BaseModel):
+    code: str
+    count: int
+
+
 # --- Jam --------------------------------------------------------------------------------------
 
 

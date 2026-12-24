@@ -138,6 +138,26 @@ export interface LibraryImport {
   error: string | null;
 }
 
+export type ChannelKind = 'radio' | 'tv';
+
+export interface Channel {
+  kind: ChannelKind;
+  id: string;
+  name: string;
+  /** ISO 3166-1, empty if unknown. */
+  country: string;
+  logo_url: string | null;
+  /** The best stream first, the others are for when it fails. */
+  streams: string[];
+  hls: boolean;
+  detail: string;
+}
+
+export interface ChannelPage {
+  channels: Channel[];
+  next_offset: number | null;
+}
+
 export interface Source {
   name: string;
   label: string;

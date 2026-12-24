@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toggleFavorite } from '../lib/queries';
+import { useLive } from './live';
 import { usePlayer } from './store';
 
 export const SEARCH_INPUT_ID = 'search-input';
@@ -18,13 +19,16 @@ export function useShortcuts(): void {
       if (target.matches('input[type="range"]') && event.key.startsWith('Arrow')) return;
       // Drag handles use the space and arrow keys themselves.
       if (target.closest('[aria-roledescription="sortable"]')) return;
+      // The video has its own controls and keys.
+      if (target.closest('video')) return;
 
       const player = usePlayer.getState();
       switch (event.key) {
         case ' ':
           // A focused button keeps its own space key for keyboard users.
           if (target.matches('button:focus-visible, a:focus-visible')) return;
-          player.toggle();
+          if (useLive.getState().channel) useLive.getState().toggle();
+          else player.toggle();
           break;
         case 'ArrowRight':
           player.seek(player.currentTime + SEEK_STEP);

@@ -474,6 +474,21 @@ always possible. When they end the jam, everybody gets their own queue back.
 
 Jams live in the memory of the server and end when it restarts, or after half an hour without anybody.
 
+### Radio and TV
+
+"Radio & TV" has live channels from all over the world, by country and by name. There is nothing to
+set up, and channels can be kept under "Deine Sender".
+
+- **Radio** comes from [Radio Browser](https://www.radio-browser.info), a directory that its
+  community maintains. It plays in place of the music player, on the lock screen too.
+- **TV** comes from [iptv-org](https://github.com/iptv-org/iptv), a list of publicly available
+  streams. The server loads it once a day. TV plays on its page and ends when the page is left.
+
+The server only reads the directories, the devices connect to the broadcasters themselves. So a
+channel plays only if it is on air and its broadcaster allows other web pages and this country. If the
+app is opened with https, channels that only offer plain http are left out, because browsers refuse
+them. Radio and TV are not available during a jam.
+
 ### Limits with several users
 
 | Per user and minute | |
@@ -481,6 +496,7 @@ Jams live in the memory of the server and end when it restarts, or after half an
 | Searches | 30 |
 | Started tracks | 20 |
 | Changes to playlists and favorites, imports | 60 |
+| Requests to the radio and TV directories | 60 |
 
 Beyond that the API answers `429` with a `Retry-After` header. Seeking inside a track is not
 counted.

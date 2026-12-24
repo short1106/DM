@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from backend.db import session_scope
 from backend.metadata import Catalog, get_catalog
 from backend.services.audio import AudioService, get_audio
+from backend.services.channels import RadioDirectory, TvDirectory, get_directories
 from backend.services.health import SourceHealth, get_health
 from backend.services.imports import ImportService, get_imports
 from backend.services.jams import JamService, get_jams
@@ -36,6 +37,7 @@ async def _jams() -> JamService:
 
 
 Jams = Annotated[JamService, Depends(_jams)]
+Channels = Annotated[dict[str, RadioDirectory | TvDirectory], Depends(get_directories)]
 Imports = Annotated[ImportService, Depends(get_imports)]
 Metadata = Annotated[Catalog, Depends(get_catalog)]
 Health = Annotated[SourceHealth, Depends(get_health)]

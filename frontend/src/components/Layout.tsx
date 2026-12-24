@@ -1,4 +1,4 @@
-import { Library, ListMusic, LogOut, Plus, Radio, Search, Settings, ShieldCheck, TriangleAlert, User } from 'lucide-react';
+import { AudioLines, Library, ListMusic, LogOut, Plus, Radio, Search, Settings, ShieldCheck, TriangleAlert, User } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -7,16 +7,19 @@ import { useWideScreen } from '../lib/useWideScreen';
 import { rememberPath } from '../lib/returnTo';
 import { resumeJam } from '../player/jam';
 import { CookieCheckButton, CookieLoginDialog } from './CookieLogin';
+import { useLive } from '../player/live';
 import { usePlayer } from '../player/store';
 import { useShortcuts } from '../player/useShortcuts';
 import { Cover } from './Cover';
 import { Dialogs, openDialog } from './dialogs';
 import { Logo } from './Logo';
 import { PlayerDock, PlayerPanel } from './Player';
+import { RadioDock, RadioPanel } from './RadioPlayer';
 
 const NAVIGATION = [
   { to: '/suche', label: 'Suche', icon: Search },
   { to: '/playlists', label: 'Playlists', icon: Library },
+  { to: '/live', label: 'Radio & TV', icon: AudioLines },
   { to: '/jam', label: 'Jam', icon: Radio },
   { to: '/warteschlange', label: 'Warteschlange', icon: ListMusic },
   { to: '/einstellungen', label: 'Einstellungen', icon: Settings },
@@ -35,7 +38,7 @@ function Sidebar() {
       </div>
       <nav aria-label="Hauptnavigation" className="space-y-1 px-2">
         {NAVIGATION.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end className={link}>
+          <NavLink key={to} to={to} className={link}>
             <Icon size={18} aria-hidden /> {label}
           </NavLink>
         ))}
@@ -82,6 +85,9 @@ function Header() {
             <ShieldCheck size={18} />
           </Link>
         )}
+        <Link to="/einstellungen" className="icon-btn md:hidden" aria-label="Einstellungen" title="Einstellungen">
+          <Settings size={18} />
+        </Link>
         <button type="button" className="icon-btn" onClick={signOut} aria-label="Abmelden" title="Abmelden">
           <LogOut size={18} />
         </button>
@@ -165,7 +171,7 @@ function BottomNavigation() {
       aria-label="Hauptnavigation"
       className="grid grid-cols-5 bg-ink pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      {NAVIGATION.map(({ to, label, icon: Icon }) => (
+      {NAVIGATION.filter(({ to }) => to !== '/einstellungen').map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
           to={to}
@@ -186,6 +192,7 @@ export function Layout() {
   const { signedOut, needsInvite } = useAuth();
   const { pathname } = useLocation();
   const wide = useWideScreen();
+  const radio = useLive((s) => s.channel);
   useShortcuts();
 
   useEffect(() => {
@@ -211,9 +218,9 @@ export function Layout() {
             <Outlet />
           </main>
         </div>
-        {wide && <PlayerPanel />}
+        {wide && (radio ? <RadioPanel channel={radio} /> : <PlayerPanel />)}
       </div>
-      {!wide && <PlayerDock />}
+      {!wide && (radio ? <RadioDock channel={radio} /> : <PlayerDock />)}
       <BottomNavigation />
       <Dialogs />
     </div>

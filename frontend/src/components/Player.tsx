@@ -184,7 +184,7 @@ function Controls({ children }: { children?: ReactNode }) {
   );
 }
 
-function VolumeControl() {
+export function VolumeControl() {
   const volume = usePlayer((s) => s.volume);
   const setVolume = usePlayer((s) => s.setVolume);
   const beforeMute = useRef(1);

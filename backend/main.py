@@ -21,6 +21,7 @@ from backend.routers import (
     diagnostics,
     imports,
     jam,
+    live,
     playback,
     playlists,
 )
@@ -61,7 +62,18 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
-for module in (account, admin, cookies, diagnostics, catalog, playlists, playback, jam, imports):
+for module in (
+    account,
+    admin,
+    cookies,
+    diagnostics,
+    catalog,
+    playlists,
+    playback,
+    jam,
+    imports,
+    live,
+):
     app.include_router(module.router)
 if web_dir := get_config().web_dir:
     mount_web_app(app, web_dir)

@@ -5,8 +5,9 @@ by a user and carries `user_id`.
 """
 
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import Float, ForeignKey, Index, Text, UniqueConstraint, false
+from sqlalchemy import JSON, Float, ForeignKey, Index, Text, UniqueConstraint, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 LOCAL_USER_ID = "local"
@@ -132,6 +133,24 @@ class Play(Base):
     played_at: Mapped[datetime]
 
     track: Mapped[Track] = relationship(lazy="joined")
+
+
+class SavedChannel(Base):
+    """A radio or TV channel that a user keeps, with everything needed to play it."""
+
+    __tablename__ = "saved_channels"
+
+    user_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        default=LOCAL_USER_ID,
+        server_default=LOCAL_USER_ID,
+    )
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    channel_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class Setting(Base):
