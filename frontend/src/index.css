@@ -295,3 +295,9 @@
   cursor: default;
   opacity: 0.6;
 }
+
+/* Lines fade out where the lyrics scroll. */
+.lyrics {
+  mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+  scrollbar-width: none;
+}

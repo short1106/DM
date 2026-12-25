@@ -18,6 +18,18 @@ export interface Track {
   resolve_error_source: string | null;
 }
 
+export interface LyricLine {
+  text: string;
+  /** Seconds from the start, null if the lyrics have no times. */
+  time: number | null;
+}
+
+export interface Lyrics {
+  synced: boolean;
+  instrumental: boolean;
+  lines: LyricLine[];
+}
+
 export interface Album {
   id: string;
   name: string;

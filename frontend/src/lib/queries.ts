@@ -1,7 +1,7 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { api, ApiError, errorMessage } from './api';
 import { toast } from './toast';
-import type { Favorites, LibraryImport, ListItem, Me, Playlist, PlaylistDetail, Settings, Source, Station, StationPage, Track } from './types';
+import type { Favorites, LibraryImport, ListItem, Lyrics, Me, Playlist, PlaylistDetail, Settings, Source, Station, StationPage, Track } from './types';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -101,6 +101,14 @@ export const useImportPlaylist = () =>
     mutationFn: (reference: string) =>
       api.post<PlaylistDetail>(`/playlists/${encodeURIComponent(reference)}/import`),
     onSuccess: storePlaylist,
+  });
+
+/** Null if there are none for this title. */
+export const useLyrics = (trackId: number) =>
+  useQuery({
+    queryKey: ['lyrics', trackId],
+    queryFn: ({ signal }) => api.get<Lyrics | null>(`/tracks/${trackId}/lyrics`, signal),
+    staleTime: Infinity,
   });
 
 // --- Radio ---

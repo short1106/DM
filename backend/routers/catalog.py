@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 
 from backend.auth import CurrentUser
 from backend.db import session_scope
-from backend.deps import Db, Metadata
+from backend.deps import Db, Lyrics, Metadata
 from backend.metadata import AlbumMeta, ArtistMeta, PlaylistMeta, make_ref
 from backend.metadata.spotify import SpotifyProvider
 from backend.schemas import (
@@ -14,13 +14,19 @@ from backend.schemas import (
     AlbumOut,
     ArtistDetail,
     ArtistOut,
+    LyricsOut,
     RemotePlaylistOut,
     SearchOut,
     SearchType,
     TrackOut,
 )
-from backend.services.library import get_track_by_any_id, read_network_settings, upsert_tracks
-from backend.services.ratelimit import search_limit
+from backend.services.library import (
+    get_track,
+    get_track_by_any_id,
+    read_network_settings,
+    upsert_tracks,
+)
+from backend.services.ratelimit import lyrics_limit, search_limit
 from backend.services.uploads import search_uploads, store_uploads
 from backend.services.youtube import NetworkSettings
 
@@ -93,6 +99,17 @@ def find_uploads(
 def read_track(track_id: str, user: CurrentUser, db: Db, catalog: Metadata) -> TrackOut:
     """Accepts a local track ID or a catalogue ID such as `deezer:3135556`."""
     return get_track_by_any_id(db, catalog, track_id)
+
+
+@router.get("/tracks/{track_id}/lyrics", dependencies=[lyrics_limit])
+def read_lyrics(track_id: int, user: CurrentUser, lyrics: Lyrics) -> LyricsOut | None:
+    """Null if nobody has written them down yet."""
+    with session_scope() as db:
+        track = get_track(db, track_id)
+        wanted = (track.title, track.artist, track.duration_ms)
+    # The request can take a while, so no connection to the database is held meanwhile.
+    found = lyrics.find(*wanted)
+    return LyricsOut.model_validate(found) if found else None
 
 
 @router.get("/albums/{album_id}")

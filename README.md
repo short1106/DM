@@ -485,6 +485,13 @@ The server only reads the directory, the devices connect to the broadcasters the
 is opened with https, stations that only offer plain http are left out, because browsers refuse them.
 Radio is not available during a jam.
 
+### Lyrics
+
+The microphone in the player shows the lyrics. They come from [LRCLIB](https://lrclib.net), an open
+database that needs no account; the server sends it title, artist and length. If an entry has times,
+the current line is highlighted, and a tap on a line jumps there. If the recording that plays has
+another length, the text is shown without times.
+
 ### Limits with several users
 
 | Per user and minute | |
@@ -493,6 +500,7 @@ Radio is not available during a jam.
 | Started tracks | 20 |
 | Changes to playlists and favorites, imports | 60 |
 | Requests to the radio directory | 60 |
+| Lyrics | 60 |
 
 Beyond that the API answers `429` with a `Retry-After` header. Seeking inside a track is not
 counted.

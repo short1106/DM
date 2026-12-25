@@ -312,6 +312,18 @@ class ImportOut(BaseModel):
 # --- Radio ------------------------------------------------------------------------------------
 
 
+class LyricLineOut(Row):
+    text: str
+    # Seconds from the start, missing if the lyrics have no times.
+    time: float | None
+
+
+class LyricsOut(Row):
+    synced: bool
+    instrumental: bool
+    lines: list[LyricLineOut]
+
+
 class StationOut(Row):
     id: str
     name: str

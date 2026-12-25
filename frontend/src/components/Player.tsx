@@ -20,6 +20,7 @@ import type { Track } from '../lib/types';
 import { useCurrentTrack, usePlayer } from '../player/store';
 import { Cover } from './Cover';
 import { openDialog } from './dialogs';
+import { LyricsButton, LyricsView, useLyricsOpen } from './Lyrics';
 import { Mark } from './Logo';
 import { FavoriteButton } from './TrackRow';
 import { Vinyl } from './Vinyl';
@@ -275,6 +276,7 @@ function UpNext() {
 /** Always visible next to the page on wide screens. */
 export function PlayerPanel() {
   const track = useCurrentTrack();
+  const lyrics = useLyricsOpen();
   return (
     <section aria-label="Player" className="relative isolate w-[clamp(300px,30vw,428px)] shrink-0 bg-deep">
       <Backdrop url={track?.cover_url} />
@@ -288,9 +290,14 @@ export function PlayerPanel() {
               {track?.artist ?? 'Starte einen Titel oder eine Playlist.'}
             </p>
           </div>
+          {track && <LyricsButton />}
           {track && <FavoriteButton track={track} />}
         </div>
-        <Vinyl url={track?.cover_url} className="w-full max-w-[min(372px,42vh)] self-center" />
+        {track && lyrics ? (
+          <LyricsView track={track} className="h-[42vh] shrink-0" />
+        ) : (
+          <Vinyl url={track?.cover_url} className="w-full max-w-[min(372px,42vh)] self-center" />
+        )}
         <SeekBar />
         <Controls>
           <PlayButton />
@@ -309,6 +316,7 @@ export function PlayerPanel() {
 
 function NowPlaying({ track, onClose: closed }: { track: Track; onClose: () => void }) {
   const [closing, setClosing] = useState(false);
+  const lyrics = useLyricsOpen();
   const onClose = () => (lessMotion() ? closed() : setClosing(true));
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -337,17 +345,24 @@ function NowPlaying({ track, onClose: closed }: { track: Track; onClose: () => v
             <button type="button" className="icon-btn !h-11 !w-11" onClick={onClose} aria-label="Player verkleinern">
               <ChevronDown size={26} />
             </button>
-            <Link
-              to="/warteschlange"
-              onClick={closed}
-              className="icon-btn !h-11 !w-11"
-              aria-label="Warteschlange anzeigen"
-            >
-              <ListMusic size={24} />
-            </Link>
+            <div className="flex gap-1">
+              <LyricsButton className="!h-11 !w-11" />
+              <Link
+                to="/warteschlange"
+                onClick={closed}
+                className="icon-btn !h-11 !w-11"
+                aria-label="Warteschlange anzeigen"
+              >
+                <ListMusic size={24} />
+              </Link>
+            </div>
           </div>
           <div className="flex flex-1 items-center justify-center py-5">
-            <Vinyl url={track.cover_url} className="w-[min(100%,42dvh)]" />
+            {lyrics ? (
+              <LyricsView track={track} className="h-[46dvh]" />
+            ) : (
+              <Vinyl url={track.cover_url} className="w-[min(100%,42dvh)]" />
+            )}
           </div>
           <div className="mb-4 flex items-center gap-4">
             <div className="min-w-0 flex-1">
