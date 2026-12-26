@@ -618,4 +618,7 @@ usePlayer.subscribe((state, previous) => {
   }
 });
 
+/** The exact position, for what moves with the music. `currentTime` changes only a few times a second. */
+export const audioTime = (): number => audio.currentTime;
+
 export const useCurrentTrack = (): Track | undefined => usePlayer((s) => s.queue[s.index]?.track);

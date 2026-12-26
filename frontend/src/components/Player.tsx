@@ -20,7 +20,7 @@ import type { Track } from '../lib/types';
 import { useCurrentTrack, usePlayer } from '../player/store';
 import { Cover } from './Cover';
 import { openDialog } from './dialogs';
-import { LyricsButton, LyricsView, useLyricsOpen } from './Lyrics';
+import { LyricsButton, RecordStage, useLyricsOpen } from './Lyrics';
 import { Mark } from './Logo';
 import { FavoriteButton } from './TrackRow';
 import { Vinyl } from './Vinyl';
@@ -280,8 +280,8 @@ export function PlayerPanel() {
   return (
     <section aria-label="Player" className="relative isolate w-[clamp(300px,30vw,428px)] shrink-0 bg-deep">
       <Backdrop url={track?.cover_url} />
-      <div className="flex h-full flex-col gap-4 overflow-y-auto px-[clamp(20px,2vw,28px)] py-7">
-        <div className="flex items-start gap-2">
+      <div className="flex h-full flex-col gap-4 overflow-y-auto overflow-x-hidden px-[clamp(20px,2vw,28px)] py-7">
+        <div className="relative z-10 flex items-start gap-2">
           <div key={track?.id} className="title-in min-h-16 min-w-0 flex-1">
             <p className="line-clamp-2 break-words font-display text-3xl font-extrabold leading-none tracking-tight xl:text-4xl">
               {track?.title ?? 'Noch nichts ausgewählt'}
@@ -293,11 +293,11 @@ export function PlayerPanel() {
           {track && <LyricsButton />}
           {track && <FavoriteButton track={track} />}
         </div>
-        {track && lyrics ? (
-          <LyricsView track={track} className="h-[42vh] shrink-0" />
-        ) : (
-          <Vinyl url={track?.cover_url} className="w-full max-w-[min(372px,42vh)] self-center" />
-        )}
+        <RecordStage
+          track={track}
+          size="w-full max-w-[min(372px,42vh)]"
+          className={`shrink-0 transition-[min-height] duration-500 ${lyrics ? 'min-h-[42vh]' : 'min-h-0'}`}
+        />
         <SeekBar />
         <Controls>
           <PlayButton />
@@ -316,7 +316,6 @@ export function PlayerPanel() {
 
 function NowPlaying({ track, onClose: closed }: { track: Track; onClose: () => void }) {
   const [closing, setClosing] = useState(false);
-  const lyrics = useLyricsOpen();
   const onClose = () => (lessMotion() ? closed() : setClosing(true));
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -338,10 +337,10 @@ function NowPlaying({ track, onClose: closed }: { track: Track; onClose: () => v
       }}
       className="sheet m-0 h-dvh max-h-none w-screen max-w-none bg-deep p-0 text-chalk"
     >
-      <div className="relative isolate">
+      <div className="relative isolate overflow-hidden">
         <Backdrop url={track.cover_url} />
         <div className="mx-auto flex min-h-dvh max-w-md flex-col px-7 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <div className="-mx-2 flex justify-between">
+          <div className="relative z-10 -mx-2 flex justify-between">
             <button type="button" className="icon-btn !h-11 !w-11" onClick={onClose} aria-label="Player verkleinern">
               <ChevronDown size={26} />
             </button>
@@ -357,13 +356,7 @@ function NowPlaying({ track, onClose: closed }: { track: Track; onClose: () => v
               </Link>
             </div>
           </div>
-          <div className="flex flex-1 items-center justify-center py-5">
-            {lyrics ? (
-              <LyricsView track={track} className="h-[46dvh]" />
-            ) : (
-              <Vinyl url={track.cover_url} className="w-[min(100%,42dvh)]" />
-            )}
-          </div>
+          <RecordStage track={track} size="w-[min(100%,42dvh)]" className="my-4 min-h-[44dvh] flex-1" />
           <div className="mb-4 flex items-center gap-4">
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 break-words font-display text-3xl font-extrabold leading-none tracking-tight">

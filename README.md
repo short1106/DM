@@ -489,7 +489,8 @@ Radio is not available during a jam.
 
 The microphone in the player shows the lyrics. They come from [LRCLIB](https://lrclib.net), an open
 database that needs no account; the server sends it title, artist and length. If an entry has times,
-the current line is highlighted, and a tap on a line jumps there. If the recording that plays has
+the current line fills with light word by word (LRCLIB times only lines, so the pace within a line is
+an estimate), and a tap on a line jumps there. If the recording that plays has
 another length, the text is shown without times.
 
 ### Limits with several users
