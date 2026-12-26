@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from backend.services.ratelimit import RateLimiter
@@ -171,3 +173,17 @@ def test_only_the_named_account_becomes_administrator(environment, request, sign
     assert client.get("/api/me", headers=stranger).status_code == 403
     assert client.get("/api/me", headers=boss).json()["role"] == "admin"
     assert client.get("/api/me", headers=stranger).status_code == 403
+
+
+def test_nothing_works_without_an_account(supabase):  # noqa: F811
+    """Covers every route, new ones as well."""
+    public = {"/api/health", "/api/auth/config", "/api/auth/spotify/callback"}
+    paths = supabase.get("/api/openapi.json").json()["paths"]
+    opened = {
+        path
+        for path, methods in paths.items()
+        for method in methods
+        if supabase.request(method, re.sub(r"\{\w+\}", "1", path)).status_code != 401
+    }
+    assert "/api/stream/{track_id}" in paths
+    assert opened <= public

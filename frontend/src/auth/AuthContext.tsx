@@ -4,6 +4,7 @@ import { reveal } from '../lib/motion';
 import { keys, queryClient, useMe } from '../lib/queries';
 import type { AuthConfig, Me } from '../lib/types';
 import { leaveQuietly } from '../player/jam';
+import { useRadio } from '../player/radio';
 import { usePlayer } from '../player/store';
 import * as session from './session';
 
@@ -59,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     leaveQuietly();
     usePlayer.getState().reset();
+    useRadio.getState().stop();
     session.endSession();
     localStorage.setItem(SIGNED_OUT_KEY, '1');
     setSignedOut(true);
